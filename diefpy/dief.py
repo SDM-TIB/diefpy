@@ -78,7 +78,7 @@ def dieft(inputtrace: np.ndarray, inputtest: str, t: float | None = None, contin
     """
     Computes the **dief@t** metric for a specific test at a given time point *t*.
 
-    **dief@t** measures the diefficiency during an exlapsed time period *t* by computing
+    **dief@t** measures the diefficiency during an elapsed time period *t* by computing
     the area under the curve of the answer traces.
     By default, the function computes the maximum of the execution time among the approaches
     in the answer trace, i.e., until the point in time when the slowest approach finishes.
@@ -87,7 +87,11 @@ def dieft(inputtrace: np.ndarray, inputtest: str, t: float | None = None, contin
     :param inputtest: Specifies the specific test to analyze from the answer trace.
     :param t: Point in time to compute dief@t for (t >= 0). By default (None), the function computes the maximum of
               the execution time among the approaches in the answer trace. Passing -1 is deprecated; use None.
-    :param continue_to_end: Indicates whether the AUC should be continued until the end of the time frame
+    :param continue_to_end: Indicates whether the answer traces are continued until the end of the time frame.
+                            If True, the last number of answers of each approach is held constant until *t*
+                            so that the area under the curve covers the whole time frame for all approaches,
+                            including the ones that finished earlier. If False, the area ends with the last answer
+                            that was produced until *t*.
     :return: Dataframe with the dief@t values for each approach. Attributes of the dataframe: test, approach, dieft.
     :raises ValueError: If the test *inputtest* does not exist (the message lists the available tests)
                         or if *t* is negative.
@@ -185,7 +189,7 @@ def diefk(inputtrace: np.ndarray, inputtest: str, k: int | None = None) -> np.nd
 
     **dief@k** measures the diefficiency while *k* answers are produced by computing
     the area under the curve of the answer traces.
-    By default, the function computes the minimum of the total number of answer produces by the approaches.
+    By default, the function computes the minimum of the total number of answers produced by the approaches.
     Only the answers 1 to *k* are taken into account, i.e., non-integer values of *k* are rounded down.
     As an area requires at least two answers, dief@k is 0 for an approach if *k* is smaller than 2.
 
@@ -216,7 +220,7 @@ def diefk2(inputtrace: np.ndarray, inputtest: str, kp: float | None = None) -> n
     **dief@k** measures the diefficiency while the first *kp* percent of answers are produced
     by computing the area under the curve of the answer traces.
     By default, this function behaves the same as ``diefk``. This also holds for kp = 1.0.
-    The function computes the portion *kp* of the minimum number of answers produces by the approaches.
+    The function computes the portion *kp* of the minimum number of answers produced by the approaches.
     The resulting number of answers is rounded down. As an area requires at least two answers,
     dief@k is 0 if the number of answers is smaller than 2, e.g., for few answers and a small *kp*.
 
@@ -299,7 +303,7 @@ def plot_all_answer_traces(inputtrace: np.ndarray, colors: list = DEFAULT_COLORS
 
     :param inputtrace: Dataframe with the answer trace. Attributes of the dataframe: test, approach, answer, time.
     :param colors: List of colors to use for the different approaches.
-    :return: Plot of the answer traces of each approach when evaluating the input test.
+    :return: List of plots (one per test) of the answer traces of each approach.
 
     **Examples**
 
@@ -429,7 +433,7 @@ def load_trace(filename: str) -> np.ndarray:
     Reads answer traces from a CSV file.
 
     Answer traces record the points in time when an approach produces an answer.
-    The attribues of the file specified in the header are expected to be:
+    The attributes of the file specified in the header are expected to be:
 
     * *test*: the name of the executed test
     * *approach*: the name of the approach executed
@@ -456,7 +460,7 @@ def load_metrics(filename: str) -> np.ndarray:
     Reads the other metrics from a CSV file.
 
     Conventional query performance measurements.
-    The attribues of the file specified in the header are expected to be:
+    The attributes of the file specified in the header are expected to be:
 
     * *test*: the name of the executed test
     * *approach*: the name of the approach executed
@@ -485,12 +489,16 @@ def performance_of_approaches_with_dieft(traces: np.ndarray, metrics: np.ndarray
 
     This function repeats the results reported in "Experiment 1" of :cite:p:`dief`.
     "Experiment 1" compares the performance of testing approaches when using metrics defined in the
-    literature (*total execution time*, *time for the first tuple*, *throughput*, and *completeness*) and the metric **dieft@t**.
+    literature (*total execution time*, *time for the first tuple*, *throughput*, and *completeness*) and the metric **dief@t**.
 
     :param traces: Dataframe with the answer trace. Attributes of the dataframe: test, approach, answer, time.
     :param metrics: Metrics dataframe with the result of the other metrics.
                     The structure is as follows: test, approach, tfft, totaltime, comp.
-    :param continue_to_end: Indicates whether the AUC should be continued until the end of the time frame
+    :param continue_to_end: Indicates whether the answer traces are continued until the end of the time frame,
+                            i.e., until the slowest approach finishes. If True, the last number of answers of each
+                            approach is held constant until then so that the area under the curve covers the whole
+                            time frame for all approaches, including the ones that finished earlier.
+                            If False, the area ends with the last answer of each approach.
     :return: Dataframe with all the metrics.
              The structure is: test, approach, tfft, totaltime, comp, throughput, invtfft, invtotaltime, dieft
     :raises ValueError: If a test of the metrics does not exist in the answer traces.
@@ -565,7 +573,7 @@ def plot_performance_of_approaches_with_dieft(allmetrics: np.ndarray, q: str, co
 
     This function plots the results reported for a single given test in "Experiment 1" (see :cite:p:`dief`).
     "Experiment 1" compares the performance of testing approaches when using metrics defined in the literature
-    (*total execution time*, *time for the first tuple*, *throughput*, and *completeness*) and the metric **dieft@t**.
+    (*total execution time*, *time for the first tuple*, *throughput*, and *completeness*) and the metric **dief@t**.
 
     :param allmetrics: Dataframe with all the metrics from "Experiment 1".
     :param q: ID of the selected test to plot.
@@ -635,7 +643,7 @@ def plot_all_performance_of_approaches_with_dieft(allmetrics: np.ndarray, colors
 
     This function plots the results reported in "Experiment 1" (see :cite:p:`dief`).
     "Experiment 1" compares the performance of testing approaches when using metrics defined in the literature
-    (*total execution time*, *time for the first tuple*, *throughput*, and *completeness*) and the metric **dieft@t**.
+    (*total execution time*, *time for the first tuple*, *throughput*, and *completeness*) and the metric **dief@t**.
 
     :param allmetrics: Dataframe with all the metrics from "Experiment 1".
     :param colors: List of colors to use for the different approaches.
