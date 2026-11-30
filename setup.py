@@ -26,7 +26,7 @@ setup(name='diefpy',
             'numpy>=1.22.0'
       ],
       include_package_data=True,
-      package_data={'diefpy': ['data/*']},
+      package_data={'diefpy': ['data/*', 'py.typed']},
       python_requires='>=3.10',
       classifiers=[
             'Development Status :: 5 - Production/Stable',

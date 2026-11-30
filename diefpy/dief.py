@@ -13,6 +13,7 @@ is a field of the array. To inspect an array as a table, convert it with ``panda
 import math
 import re
 import warnings
+from collections.abc import Sequence
 
 import matplotlib.lines as mlines
 import matplotlib.pyplot as plt
@@ -24,9 +25,9 @@ from diefpy.radaraxes import radar_factory
 
 try:
     # NumPy >= 2.0 provides ``trapezoid``; ``trapz`` was deprecated in 2.0 and removed in later releases.
-    from numpy import trapezoid as _trapezoid
+    from numpy import trapezoid as _trapezoid  # type: ignore[attr-defined,unused-ignore]
 except ImportError:  # NumPy < 2.0
-    from numpy import trapz as _trapezoid
+    from numpy import trapz as _trapezoid  # type: ignore[attr-defined,no-redef,unused-ignore]
 
 DEFAULT_COLORS = ("#ECC30B", "#D56062", "#84BCDA")
 """Default colors for printing plots: yellow, red, blue"""
@@ -261,7 +262,7 @@ def diefk2(inputtrace: np.ndarray, inputtest: str, kp: float | None = None) -> n
     return _diefk(inputtrace, results, inputtest, k)
 
 
-def plot_answer_trace(inputtrace: np.ndarray, inputtest: str, colors: list = DEFAULT_COLORS) -> Figure:
+def plot_answer_trace(inputtrace: np.ndarray, inputtest: str, colors: Sequence[str] = DEFAULT_COLORS) -> Figure:
     """
     Plots the answer trace of a given test for all approaches.
 
@@ -305,7 +306,7 @@ def plot_answer_trace(inputtrace: np.ndarray, inputtest: str, colors: list = DEF
     return fig
 
 
-def plot_all_answer_traces(inputtrace: np.ndarray, colors: list = DEFAULT_COLORS) -> list:
+def plot_all_answer_traces(inputtrace: np.ndarray, colors: Sequence[str] = DEFAULT_COLORS) -> list[Figure]:
     """
     Plots the answer traces of all tests; one plot per test.
 
@@ -359,7 +360,7 @@ def sorted_alphanumeric(list_):
     return sorted(list_, key=alphanumeric_key)
 
 
-def plot_execution_time(metrics: np.ndarray, colors: list = DEFAULT_COLORS, log_scale: bool = False) -> Figure:
+def plot_execution_time(metrics: np.ndarray, colors: Sequence[str] = DEFAULT_COLORS, log_scale: bool = False) -> Figure:
     """
     Creates a bar chart with the overall *execution time* for all the tests and approaches in the metrics data.
 
@@ -595,7 +596,8 @@ def _normalize_by_max(data: np.ndarray) -> np.ndarray:
     return np.divide(data, maxs, out=np.zeros_like(data, dtype=float), where=maxs != 0)
 
 
-def plot_performance_of_approaches_with_dieft(allmetrics: np.ndarray, q: str, colors: list = DEFAULT_COLORS) -> Figure:
+def plot_performance_of_approaches_with_dieft(allmetrics: np.ndarray, q: str,
+                                              colors: Sequence[str] = DEFAULT_COLORS) -> Figure:
     """
     Generates a radar plot that compares **dief@t** with conventional metrics for a specific test.
 
@@ -649,7 +651,7 @@ def plot_performance_of_approaches_with_dieft(allmetrics: np.ndarray, q: str, co
     fig.subplots_adjust(top=0.85, bottom=0.05)
     ax.set_ylim(0, 1)
     ticks_loc = ax.get_yticks()
-    ax.yaxis.set_major_locator(mticker.FixedLocator(ticks_loc))
+    ax.yaxis.set_major_locator(mticker.FixedLocator(ticks_loc))  # type: ignore[arg-type]
     ax.set_yticklabels("" for _ in ticks_loc)
     legend_handles = []
     for d, label in zip(case_data, labels):
@@ -657,7 +659,7 @@ def plot_performance_of_approaches_with_dieft(allmetrics: np.ndarray, q: str, co
         ax.plot(theta, d, label=label, color=color_map[label], zorder=10, clip_on=False)
         ax.fill(theta, d, label=label, facecolor=color_map[label], alpha=0.15)
 
-    ax.set_varlabels(spoke_labels)
+    ax.set_varlabels(spoke_labels)  # type: ignore[attr-defined]  # method of the radar axes
     ax.tick_params(labelsize=14)
     ax.legend(handles=legend_handles, loc=(0.80, 0.90), labelspacing=0.1, fontsize='medium', frameon=False)
 
@@ -668,7 +670,8 @@ def plot_performance_of_approaches_with_dieft(allmetrics: np.ndarray, q: str, co
     return fig
 
 
-def plot_all_performance_of_approaches_with_dieft(allmetrics: np.ndarray, colors: list = DEFAULT_COLORS) -> list:
+def plot_all_performance_of_approaches_with_dieft(allmetrics: np.ndarray,
+                                                  colors: Sequence[str] = DEFAULT_COLORS) -> list[Figure]:
     """
     Generates radar plots that compare dief@t with conventional metrics; one plot per test.
 
@@ -762,7 +765,7 @@ def continuous_efficiency_with_diefk(traces: np.ndarray) -> np.ndarray:
     return df
 
 
-def plot_continuous_efficiency_with_diefk(diefkDF: np.ndarray, q: str, colors: list = DEFAULT_COLORS) -> Figure:
+def plot_continuous_efficiency_with_diefk(diefkDF: np.ndarray, q: str, colors: Sequence[str] = DEFAULT_COLORS) -> Figure:
     """
     Generates a radar plot that compares **dief@k** at different answer completeness percentages for a specific test.
 
@@ -818,14 +821,14 @@ def plot_continuous_efficiency_with_diefk(diefkDF: np.ndarray, q: str, colors: l
     fig.subplots_adjust(top=0.85, bottom=0.05)
     ax.set_ylim(0, 1)
     ticks_loc = ax.get_yticks()
-    ax.yaxis.set_major_locator(mticker.FixedLocator(ticks_loc))
+    ax.yaxis.set_major_locator(mticker.FixedLocator(ticks_loc))  # type: ignore[arg-type]
     ax.set_yticklabels("" for _ in ticks_loc)
     legend_handles = []
     for d, label in zip(case_data, labels):
         legend_handles.append(mlines.Line2D([], [], color=color_map[label], ls='-', label=label))
         ax.plot(theta, d, color=color_map[label], zorder=10, clip_on=False)
         ax.fill(theta, d, facecolor=color_map[label], alpha=0.15)
-    ax.set_varlabels(spoke_labels)
+    ax.set_varlabels(spoke_labels)  # type: ignore[attr-defined]  # method of the radar axes
     ax.tick_params(labelsize=14, zorder=0)
 
     ax.legend(handles=legend_handles, loc=(0.80, 0.90), labelspacing=0.1, fontsize='medium', frameon=False)
@@ -837,7 +840,7 @@ def plot_continuous_efficiency_with_diefk(diefkDF: np.ndarray, q: str, colors: l
     return fig
 
 
-def plot_all_continuous_efficiency_with_diefk(diefkDF: np.ndarray, colors: list = DEFAULT_COLORS) -> list:
+def plot_all_continuous_efficiency_with_diefk(diefkDF: np.ndarray, colors: Sequence[str] = DEFAULT_COLORS) -> list[Figure]:
     """
     Generates radar plots that compare **dief@k** at different answer completeness percentages; one per test.
 
