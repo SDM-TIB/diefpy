@@ -1,9 +1,9 @@
-# sphinx-multiversion does not support Sphinx 9 (Config.read() became keyword-only) and
+-r requirements.txt  # numpy and matplotlib, to import diefpy for the API documentation
+# sphinx-multiversion does not support Sphinx 9 (Config.read() became keyword-only),
+# so Sphinx is limited to versions below 9
 sphinx>=4.4.0,<9
 sphinxcontrib-bibtex>=2.4.0
 sphinx-rtd-theme==3.1.0
 sphinx-gallery==0.19.0
-matplotlib>=3.2.2
-numpy>=1.8.0
 pandas>=1.4.0
 sphinx-multiversion>=0.2.4
