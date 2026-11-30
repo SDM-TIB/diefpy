@@ -5,6 +5,10 @@ The metrics **dief@t** and **dief@k** allow for measuring the diefficiency durin
 an elapsed time period *t* or while *k* answers are produced, respectively.
 **dief@t** and **dief@k** rely on the computation of the area under the curve (AUC) of
 answer traces, and thus capturing the answer rate concentration over a time interval.
+
+The answer traces and the other metrics are represented as structured NumPy arrays.
+They are created from CSV files by :func:`load_trace` and :func:`load_metrics`, where each column of the file
+is a field of the array. To inspect an array as a table, convert it with ``pandas.DataFrame(array)``.
 """
 import math
 import re
@@ -83,7 +87,7 @@ def dieft(inputtrace: np.ndarray, inputtest: str, t: float | None = None, contin
     By default, the function computes the maximum of the execution time among the approaches
     in the answer trace, i.e., until the point in time when the slowest approach finishes.
 
-    :param inputtrace: Dataframe with the answer trace. Attributes of the dataframe: test, approach, answer, time.
+    :param inputtrace: Structured array with the answer trace. Fields of the array: test, approach, answer, time.
     :param inputtest: Specifies the specific test to analyze from the answer trace.
     :param t: Point in time to compute dief@t for (t >= 0). By default (None), the function computes the maximum of
               the execution time among the approaches in the answer trace. Passing -1 is deprecated; use None.
@@ -92,7 +96,7 @@ def dieft(inputtrace: np.ndarray, inputtest: str, t: float | None = None, contin
                             so that the area under the curve covers the whole time frame for all approaches,
                             including the ones that finished earlier. If False, the area ends with the last answer
                             that was produced until *t*.
-    :return: Dataframe with the dief@t values for each approach. Attributes of the dataframe: test, approach, dieft.
+    :return: Structured array with the dief@t values for each approach. Fields of the array: test, approach, dieft.
     :raises ValueError: If the test *inputtest* does not exist (the message lists the available tests)
                         or if *t* is negative.
 
@@ -157,7 +161,7 @@ def _diefk(inputtrace: np.ndarray, results: np.ndarray, inputtest: str, k: float
     :param inputtest: The name of the test.
     :param k: Number of answers to compute dief@k for. Answers 1 to floor(k) are taken into account.
               If None, the minimum of the total number of answers produced by the approaches is used.
-    :return: Dataframe with the dief@k values for each approach. Attributes of the dataframe: test, approach, diefk.
+    :return: Structured array with the dief@k values for each approach. Fields of the array: test, approach, diefk.
     """
     # Initialize output structure.
     df = np.empty(shape=0, dtype=[('test', inputtrace['test'].dtype),
@@ -193,11 +197,11 @@ def diefk(inputtrace: np.ndarray, inputtest: str, k: int | None = None) -> np.nd
     Only the answers 1 to *k* are taken into account, i.e., non-integer values of *k* are rounded down.
     As an area requires at least two answers, dief@k is 0 for an approach if *k* is smaller than 2.
 
-    :param inputtrace: Dataframe with the answer trace. Attributes of the dataframe: test, approach, answer, time.
+    :param inputtrace: Structured array with the answer trace. Fields of the array: test, approach, answer, time.
     :param inputtest: Specifies the specific test to analyze from the answer trace.
     :param k: Number of answers to compute dief@k for (k >= 1). By default (None), the function computes the minimum
               of the total number of answers produced by the approaches. Passing -1 is deprecated; use None.
-    :return: Dataframe with the dief@k values for each approach. Attributes of the dataframe: test, approach, diefk.
+    :return: Structured array with the dief@k values for each approach. Fields of the array: test, approach, diefk.
     :raises ValueError: If the test *inputtest* does not exist (the message lists the available tests)
                         or if *k* is smaller than 1.
 
@@ -224,12 +228,12 @@ def diefk2(inputtrace: np.ndarray, inputtest: str, kp: float | None = None) -> n
     The resulting number of answers is rounded down. As an area requires at least two answers,
     dief@k is 0 if the number of answers is smaller than 2, e.g., for few answers and a small *kp*.
 
-    :param inputtrace: Dataframe with the answer trace. Attributes of the dataframe: test, approach, answer, time.
+    :param inputtrace: Structured array with the answer trace. Fields of the array: test, approach, answer, time.
     :param inputtest: Specifies the specific test to analyze from the answer trace.
     :param kp: Ratio of answers to compute dief@k for (0 < kp <= 1). By default (None) and when kp=1.0, this function
                behaves the same as diefk. It computes the kp portion of the minimum number of answers produced by
                the approaches. Passing -1 is deprecated; use None.
-    :return: Dataframe with the dief@k values for each approach. Attributes of the dataframe: test, approach, diefk.
+    :return: Structured array with the dief@k values for each approach. Fields of the array: test, approach, diefk.
     :raises ValueError: If the test *inputtest* does not exist (the message lists the available tests)
                         or if *kp* is not in the interval (0, 1].
 
@@ -259,7 +263,7 @@ def plot_answer_trace(inputtrace: np.ndarray, inputtest: str, colors: list = DEF
     The plot generated by this function shows the answer traces of all approaches
     for the same test, e.g., execution of a specific query.
 
-    :param inputtrace: Dataframe with the answer trace. Attributes of the dataframe: test, approach, answer, time.
+    :param inputtrace: Structured array with the answer trace. Fields of the array: test, approach, answer, time.
     :param inputtest: Specifies the specific test to analyze from the answer trace.
     :param colors: List of colors to use for the different approaches.
     :return: Plot of the answer traces of each approach when evaluating the input test.
@@ -301,7 +305,7 @@ def plot_all_answer_traces(inputtrace: np.ndarray, colors: list = DEFAULT_COLORS
     This function generates one plot per test showing the answer traces of all
     approaches for that specific test.
 
-    :param inputtrace: Dataframe with the answer trace. Attributes of the dataframe: test, approach, answer, time.
+    :param inputtrace: Structured array with the answer trace. Fields of the array: test, approach, answer, time.
     :param colors: List of colors to use for the different approaches.
     :return: List of plots (one per test) of the answer traces of each approach.
 
@@ -352,7 +356,7 @@ def plot_execution_time(metrics: np.ndarray, colors: list = DEFAULT_COLORS, log_
     Bar chart presenting the conventional performance measure *execution time*.
     Each test is represented as a group of bars representing the approaches.
 
-    :param metrics: Dataframe with the metrics. Attributes of the dataframe: test, approach, tfft, totaltime, comp.
+    :param metrics: Structured array with the metrics. Fields of the array: test, approach, tfft, totaltime, comp.
     :param colors: List of colors to use for the different approaches.
     :param log_scale: (optional) If log_scale is set to True, logarithmic scale for the y-axis will be used.
     :return: Plot of the execution time for all tests and approaches in the metrics data provided.
@@ -442,7 +446,7 @@ def load_trace(filename: str) -> np.ndarray:
 
     :param filename: Path to the CSV file that contains the answer traces.
                      Attributes of the file specified in the header: test, approach, answer, time.
-    :return: Dataframe with the answer trace. Attributes of the dataframe: test, approach, answer, time.
+    :return: Structured array with the answer trace. Fields of the array: test, approach, answer, time.
 
     **Examples**
 
@@ -451,7 +455,7 @@ def load_trace(filename: str) -> np.ndarray:
     # Loading data.
     df = _read_csv(filename)
 
-    # Return dataframe in order.
+    # Return the columns in the documented order.
     return df[['test', 'approach', 'answer', 'time']]
 
 
@@ -470,7 +474,7 @@ def load_metrics(filename: str) -> np.ndarray:
 
     :param filename: Path to the CSV file that contains the other metrics.
                      Attributes of the file specified in the header: test, approach, tfft, totaltime, comp.
-    :return: Dataframe with the other metrics. Attributes of the dataframe: test, approach, tfft, totaltime, comp.
+    :return: Structured array with the other metrics. Fields of the array: test, approach, tfft, totaltime, comp.
 
     **Examples**
 
@@ -479,7 +483,7 @@ def load_metrics(filename: str) -> np.ndarray:
     # Loading data.
     df = _read_csv(filename)
 
-    # Return dataframe in order.
+    # Return the columns in the documented order.
     return df[['test', 'approach', 'tfft', 'totaltime', 'comp']]
 
 
@@ -491,15 +495,15 @@ def performance_of_approaches_with_dieft(traces: np.ndarray, metrics: np.ndarray
     "Experiment 1" compares the performance of testing approaches when using metrics defined in the
     literature (*total execution time*, *time for the first tuple*, *throughput*, and *completeness*) and the metric **dief@t**.
 
-    :param traces: Dataframe with the answer trace. Attributes of the dataframe: test, approach, answer, time.
-    :param metrics: Metrics dataframe with the result of the other metrics.
+    :param traces: Structured array with the answer trace. Fields of the array: test, approach, answer, time.
+    :param metrics: Structured array with the result of the other metrics.
                     The structure is as follows: test, approach, tfft, totaltime, comp.
     :param continue_to_end: Indicates whether the answer traces are continued until the end of the time frame,
                             i.e., until the slowest approach finishes. If True, the last number of answers of each
                             approach is held constant until then so that the area under the curve covers the whole
                             time frame for all approaches, including the ones that finished earlier.
                             If False, the area ends with the last answer of each approach.
-    :return: Dataframe with all the metrics.
+    :return: Structured array with all the metrics.
              The structure is: test, approach, tfft, totaltime, comp, throughput, invtfft, invtotaltime, dieft
     :raises ValueError: If a test of the metrics does not exist in the answer traces.
 
@@ -575,7 +579,7 @@ def plot_performance_of_approaches_with_dieft(allmetrics: np.ndarray, q: str, co
     "Experiment 1" compares the performance of testing approaches when using metrics defined in the literature
     (*total execution time*, *time for the first tuple*, *throughput*, and *completeness*) and the metric **dief@t**.
 
-    :param allmetrics: Dataframe with all the metrics from "Experiment 1".
+    :param allmetrics: Structured array with all the metrics from "Experiment 1".
     :param q: ID of the selected test to plot.
     :param colors: List of colors to use for the different approaches.
     :return: Matplotlib radar plot for the specified test over the provided metrics.
@@ -645,7 +649,7 @@ def plot_all_performance_of_approaches_with_dieft(allmetrics: np.ndarray, colors
     "Experiment 1" compares the performance of testing approaches when using metrics defined in the literature
     (*total execution time*, *time for the first tuple*, *throughput*, and *completeness*) and the metric **dief@t**.
 
-    :param allmetrics: Dataframe with all the metrics from "Experiment 1".
+    :param allmetrics: Structured array with all the metrics from "Experiment 1".
     :param colors: List of colors to use for the different approaches.
     :return: List of matplotlib radar plots (one per test) over the provided metrics.
 
@@ -675,8 +679,8 @@ def continuous_efficiency_with_diefk(traces: np.ndarray) -> np.ndarray:
     "Experiment 2" measures the continuous efficiency of approaches when producing
     the first 25%, 50%, 75%, and 100% of the answers.
 
-    :param traces: Dataframe with the answer trace. Attributes of the dataframe: test, approach, answer, time.
-    :return: Dataframe with all the metrics. The structure is: test, approach, diefk25, diefk50, diefk75, diefk100.
+    :param traces: Structured array with the answer trace. Fields of the array: test, approach, answer, time.
+    :return: Structured array with all the metrics. The structure is: test, approach, diefk25, diefk50, diefk75, diefk100.
 
     **Examples**
 
@@ -735,7 +739,7 @@ def plot_continuous_efficiency_with_diefk(diefkDF: np.ndarray, q: str, colors: l
     "Experiment 2" measures the continuous efficiency of approaches when producing
     the first 25%, 50%, 75%, and 100% of the answers.
 
-    :param diefkDF: Dataframe with the results from "Experiment 2".
+    :param diefkDF: Structured array with the results from "Experiment 2".
     :param q: ID of the selected test to plot.
     :param colors: List of colors to use for the different approaches.
     :return: Matplotlib plot for the specified test over the provided metrics.
@@ -807,7 +811,7 @@ def plot_all_continuous_efficiency_with_diefk(diefkDF: np.ndarray, colors: list 
     "Experiment 2" measures the continuous efficiency of approaches when producing
     the first 25%, 50%, 75%, and 100% of the answers.
 
-    :param diefkDF: Dataframe with the results from "Experiment 2".
+    :param diefkDF: Structured array with the results from "Experiment 2".
     :param colors: List of colors to use for the different approaches.
     :return: List of matplotlib plots (one per test) over the provided metrics.
 
