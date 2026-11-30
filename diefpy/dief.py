@@ -102,8 +102,10 @@ def dieft(inputtrace: np.ndarray, inputtest: str, t: float | None = None, contin
 
     **Examples**
 
-    >>> dieft(traces, "Q9.sparql")
-    >>> dieft(traces, "Q9.sparql", 7.5)
+    .. code-block:: python
+
+        diefpy.dieft(traces, "Q9.sparql")
+        diefpy.dieft(traces, "Q9.sparql", 7.5)
     """
     # Initialize output structure.
     df = np.empty(shape=0, dtype=[('test', inputtrace['test'].dtype),
@@ -207,8 +209,10 @@ def diefk(inputtrace: np.ndarray, inputtest: str, k: int | None = None) -> np.nd
 
     **Examples**
 
-    >>> diefk(traces, "Q9.sparql")
-    >>> diefk(traces, "Q9.sparql", 1000)
+    .. code-block:: python
+
+        diefpy.diefk(traces, "Q9.sparql")
+        diefpy.diefk(traces, "Q9.sparql", 1000)
     """
     k = _deprecated_default(k, 'k')
     if k is not None and not k >= 1:
@@ -239,8 +243,10 @@ def diefk2(inputtrace: np.ndarray, inputtest: str, kp: float | None = None) -> n
 
     **Examples**
 
-    >>> diefk2(traces, "Q9.sparql")
-    >>> diefk2(traces, "Q9.sparql", 0.25)
+    .. code-block:: python
+
+        diefpy.diefk2(traces, "Q9.sparql")
+        diefpy.diefk2(traces, "Q9.sparql", 0.25)
     """
     kp = _deprecated_default(kp, 'kp')
     if kp is not None and not 0 < kp <= 1:
@@ -271,8 +277,10 @@ def plot_answer_trace(inputtrace: np.ndarray, inputtest: str, colors: list = DEF
 
     **Examples**
 
-    >>> plot_answer_trace(traces, "Q9.sparql")
-    >>> plot_answer_trace(traces, "Q9.sparql", ["#ECC30B","#D56062","#84BCDA"])
+    .. code-block:: python
+
+        diefpy.plot_answer_trace(traces, "Q9.sparql")
+        diefpy.plot_answer_trace(traces, "Q9.sparql", ["#ECC30B","#D56062","#84BCDA"])
     """
     # Obtain test and approaches to compare.
     results = _require_test(inputtrace, inputtest)
@@ -311,8 +319,10 @@ def plot_all_answer_traces(inputtrace: np.ndarray, colors: list = DEFAULT_COLORS
 
     **Examples**
 
-    >>> plot_all_answer_traces(traces)
-    >>> plot_all_answer_traces(traces, ["#ECC30B","#D56062","#84BCDA"])
+    .. code-block:: python
+
+        diefpy.plot_all_answer_traces(traces)
+        diefpy.plot_all_answer_traces(traces, ["#ECC30B","#D56062","#84BCDA"])
     """
     # Obtain tests.
     tests = np.unique(inputtrace['test'])
@@ -340,7 +350,7 @@ def sorted_alphanumeric(list_):
     >>> sorted_alphanumeric(['Q1', 'Q3', 'Q10', 'Q2'])
     ['Q1', 'Q2', 'Q3', 'Q10']
     >>> sorted_alphanumeric(['A', '1', '10', '2', '100', 'B', 'a', 'Hello', 'Q1', 'Q2'])
-    ['1', '2', '10', '100', 'A', 'a', 'B', 'Hello', 'Q1', Q2']
+    ['1', '2', '10', '100', 'A', 'a', 'B', 'Hello', 'Q1', 'Q2']
     >>> sorted_alphanumeric(['1.0.0', '0.9.0', '1.2.1', '1.2.0'])
     ['0.9.0', '1.0.0', '1.2.0', '1.2.1']
     """
@@ -363,10 +373,12 @@ def plot_execution_time(metrics: np.ndarray, colors: list = DEFAULT_COLORS, log_
 
     **Examples**
 
-    >>> plot_execution_time(metrics)
-    >>> plot_execution_time(metrics, ["#ECC30B","#D56062","#84BCDA"])
-    >>> plot_execution_time(metrics, log_scale=True)
-    >>> plot_execution_time(metrics, ["#ECC30B","#D56062","#84BCDA"], log_scale=True)
+    .. code-block:: python
+
+        diefpy.plot_execution_time(metrics)
+        diefpy.plot_execution_time(metrics, ["#ECC30B","#D56062","#84BCDA"])
+        diefpy.plot_execution_time(metrics, log_scale=True)
+        diefpy.plot_execution_time(metrics, ["#ECC30B","#D56062","#84BCDA"], log_scale=True)
     """
     # Obtain test and approaches to compare.
     approaches = np.unique(metrics['approach'])
@@ -450,7 +462,12 @@ def load_trace(filename: str) -> np.ndarray:
 
     **Examples**
 
-    >>> load_trace("data/traces.csv")
+    .. code-block:: python
+
+        # from a local file
+        traces = diefpy.load_trace("data/traces.csv")
+        # from a URL
+        traces = diefpy.load_trace("https://ndownloader.figshare.com/files/9625852")
     """
     # Loading data.
     df = _read_csv(filename)
@@ -478,7 +495,12 @@ def load_metrics(filename: str) -> np.ndarray:
 
     **Examples**
 
-    >>> load_trace("data/metrics.csv")
+    .. code-block:: python
+
+        # from a local file
+        metrics = diefpy.load_metrics("data/metrics.csv")
+        # from a URL
+        metrics = diefpy.load_metrics("https://ndownloader.figshare.com/files/9660316")
     """
     # Loading data.
     df = _read_csv(filename)
@@ -509,7 +531,9 @@ def performance_of_approaches_with_dieft(traces: np.ndarray, metrics: np.ndarray
 
     **Examples**
 
-    >>> performance_of_approaches_with_dieft(traces, metrics)
+    .. code-block:: python
+
+        extended_metrics = diefpy.performance_of_approaches_with_dieft(traces, metrics)
     """
     # Initialize output structure.
     df = np.empty(shape=0, dtype=[('test', traces['test'].dtype),
@@ -587,8 +611,11 @@ def plot_performance_of_approaches_with_dieft(allmetrics: np.ndarray, q: str, co
 
     **Examples**
 
-    >>> plot_performance_of_approaches_with_dieft(extended_metrics, "Q9.sparql")
-    >>> plot_performance_of_approaches_with_dieft(extended_metrics, "Q9.sparql", ["#ECC30B","#D56062","#84BCDA"])
+    .. code-block:: python
+
+        extended_metrics = diefpy.performance_of_approaches_with_dieft(traces, metrics)
+        diefpy.plot_performance_of_approaches_with_dieft(extended_metrics, "Q9.sparql")
+        diefpy.plot_performance_of_approaches_with_dieft(extended_metrics, "Q9.sparql", ["#ECC30B","#D56062","#84BCDA"])
     """
     _require_test(allmetrics, q)  # fail early with a helpful message if the test does not exist
 
@@ -655,8 +682,11 @@ def plot_all_performance_of_approaches_with_dieft(allmetrics: np.ndarray, colors
 
     **Examples**
 
-    >>> plot_all_performance_of_approaches_with_dieft(extended_metrics)
-    >>> plot_all_performance_of_approaches_with_dieft(extended_metrics, ["#ECC30B","#D56062","#84BCDA"])
+    .. code-block:: python
+
+        extended_metrics = diefpy.performance_of_approaches_with_dieft(traces, metrics)
+        diefpy.plot_all_performance_of_approaches_with_dieft(extended_metrics)
+        diefpy.plot_all_performance_of_approaches_with_dieft(extended_metrics, ["#ECC30B","#D56062","#84BCDA"])
     """
     # Obtain tests.
     tests = np.unique(allmetrics['test'])
@@ -684,7 +714,9 @@ def continuous_efficiency_with_diefk(traces: np.ndarray) -> np.ndarray:
 
     **Examples**
 
-    >>> continuous_efficiency_with_diefk(traces)
+    .. code-block:: python
+
+        diefkDF = diefpy.continuous_efficiency_with_diefk(traces)
     """
     # Initialize output structure.
     df = np.empty(shape=0, dtype=[('test', traces['test'].dtype),
@@ -747,8 +779,11 @@ def plot_continuous_efficiency_with_diefk(diefkDF: np.ndarray, q: str, colors: l
 
     **Examples**
 
-    >>> plot_continuous_efficiency_with_diefk(diefkDF, "Q9.sparql")
-    >>> plot_continuous_efficiency_with_diefk(diefkDF, "Q9.sparql", ["#ECC30B","#D56062","#84BCDA"])
+    .. code-block:: python
+
+        diefkDF = diefpy.continuous_efficiency_with_diefk(traces)
+        diefpy.plot_continuous_efficiency_with_diefk(diefkDF, "Q9.sparql")
+        diefpy.plot_continuous_efficiency_with_diefk(diefkDF, "Q9.sparql", ["#ECC30B","#D56062","#84BCDA"])
     """
     _require_test(diefkDF, q)  # fail early with a helpful message if the test does not exist
 
@@ -818,8 +853,11 @@ def plot_all_continuous_efficiency_with_diefk(diefkDF: np.ndarray, colors: list 
 
     **Examples**
 
-    >>> plot_all_continuous_efficiency_with_diefk(diefkDF)
-    >>> plot_all_continuous_efficiency_with_diefk(diefkDF, ["#ECC30B","#D56062","#84BCDA"])
+    .. code-block:: python
+
+        diefkDF = diefpy.continuous_efficiency_with_diefk(traces)
+        diefpy.plot_all_continuous_efficiency_with_diefk(diefkDF)
+        diefpy.plot_all_continuous_efficiency_with_diefk(diefkDF, ["#ECC30B","#D56062","#84BCDA"])
     """
     # Obtain tests.
     tests = np.unique(diefkDF['test'])
