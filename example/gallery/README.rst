@@ -6,13 +6,13 @@ Before jumping into the examples, the data preparation is explained.
 
 .. rubric:: Data Preparation
 
-To compute the diefficiency metrics **dief@t** and **dief@k**, we need the answer trace produces by the SPARQL query
+To compute the diefficiency metrics **dief@t** and **dief@k**, we need the answer trace produced by the SPARQL query
 engines when executing queries.
 
 **Answer traces** record the exact point in time when an engine produces an answer during query execution.
 
 For this tutorial, we executed SPARQL queries using three different configurations of the
-`nLDE engine: <http://people.aifb.kit.edu/mac/nlde/>`__ ``Selective``, ``NotAdaptive``, ``Random``.
+`nLDE engine <http://people.aifb.kit.edu/mac/nlde/>`__: ``Selective``, ``NotAdaptive``, ``Random``.
 
 The resulting answer trace for each query execution is stored in a CSV file available at
 `FigShare <https://ndownloader.figshare.com/files/9625852>`__ (137.06 MB). The structure of the CSV file is as follows:

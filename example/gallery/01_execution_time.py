@@ -18,6 +18,6 @@ diefpy.plot_execution_time(metrics, COLORS, log_scale=True).show()
 
 #%%
 # **Conclusion:** For most of the queries, the performance of the different approaches is comparable in terms of
-# execution time. nLDE ``Not Adaptive`` is not able to produce results for the queries ``Q4.sparql`` and ``Q5.sparql.``
+# execution time. nLDE ``Not Adaptive`` is not able to produce results for the queries ``Q4.sparql`` and ``Q5.sparql``.
 # Additionally, the nLDE ``Selective`` outperforms the other approaches for query ``Q2.sparql`` while exhibiting the
 # worst performance for query ``Q17.sparql``.

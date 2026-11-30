@@ -1,5 +1,5 @@
 """
-Measuring dief@t at Different Answer Completeness Percentages
+Measuring dief@k at Different Answer Completeness Percentages
 =============================================================
 
 Experiment 2 in :cite:p:`dief` compares the performance of the three variants of nLDE when producing different answer
@@ -28,6 +28,6 @@ diefpy.plot_continuous_efficiency_with_diefk(exp2, 'Q9.sparql', COLORS).show()
 #%%
 # **Conclusion:** For ``Q9.sparql``, the variants nLDE ``Random`` and ``Not Adaptive`` exhibit similar values of
 # **dief@k** while producing the first 25% of the answers. However, when looking at **dief@k** at 100%, we can
-# conclude that once nlDE ``Random`` starts producing answers, it produces all the answers at a faster rate.
+# conclude that once nLDE ``Random`` starts producing answers, it produces all the answers at a faster rate.
 # This can be observed in the answer trace plot, where the trace for nLDE ``Random`` (red line) has a higher slope
 # over time than the other approaches.

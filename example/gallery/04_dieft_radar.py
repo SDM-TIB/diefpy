@@ -2,7 +2,7 @@
 Comparing dief@t with Other Metrics
 ===================================
 
-Experiment 1 in :cite:p:`dief` compares the performance of three variants of nlDE using conventional metrics from the query processing literature and **dief@t**.
+Experiment 1 in :cite:p:`dief` compares the performance of three variants of nLDE using conventional metrics from the query processing literature and **dief@t**.
 
 The method ``diefpy.performance_of_approaches_with_dieft`` computes the results reported in the previously mentioned
 experiment, i.e., **dief@t**, *time to first tuple*, *execution time*, *number of answers produced*, *throughput*,
