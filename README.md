@@ -60,6 +60,8 @@ python -m pip install -e .
 pytest
 ```
 
+Besides the unit tests, `pytest` also runs the doctests in the docstrings of the package.
+
 ## Usage 
 We refer the user to the [documentation](https://sdm-tib.github.io/diefpy/) of the library for a detailed explanation of the implemented functionality.
 The page also includes some [examples](https://sdm-tib.github.io/diefpy/examples/).
