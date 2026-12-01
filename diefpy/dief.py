@@ -44,7 +44,7 @@ def _require_test(data: np.ndarray, test: str) -> np.ndarray:
     """
     selection = data[data['test'] == test]
     if selection.size == 0:
-        available = sorted_alphanumeric([str(t) for t in np.unique(data['test'])])
+        available = _sorted_alphanumeric([str(t) for t in np.unique(data['test'])])
         if len(available) > 10:
             shown = ', '.join(available[:10]) + f', ... ({len(available)} tests in total)'
         else:
@@ -337,7 +337,7 @@ def plot_all_answer_traces(inputtrace: np.ndarray, colors: Sequence[str] = DEFAU
     return plots
 
 
-def sorted_alphanumeric(list_):
+def _sorted_alphanumeric(list_):
     """
     Sorts a list alphanumerically.
 
@@ -348,11 +348,11 @@ def sorted_alphanumeric(list_):
 
     **Examples**
 
-    >>> sorted_alphanumeric(['Q1', 'Q3', 'Q10', 'Q2'])
+    >>> _sorted_alphanumeric(['Q1', 'Q3', 'Q10', 'Q2'])
     ['Q1', 'Q2', 'Q3', 'Q10']
-    >>> sorted_alphanumeric(['A', '1', '10', '2', '100', 'B', 'a', 'Hello', 'Q1', 'Q2'])
+    >>> _sorted_alphanumeric(['A', '1', '10', '2', '100', 'B', 'a', 'Hello', 'Q1', 'Q2'])
     ['1', '2', '10', '100', 'A', 'a', 'B', 'Hello', 'Q1', 'Q2']
-    >>> sorted_alphanumeric(['1.0.0', '0.9.0', '1.2.1', '1.2.0'])
+    >>> _sorted_alphanumeric(['1.0.0', '0.9.0', '1.2.1', '1.2.0'])
     ['0.9.0', '1.0.0', '1.2.0', '1.2.1']
     """
     digit2int = lambda text: int(text) if text.isdigit() else text
@@ -383,7 +383,7 @@ def plot_execution_time(metrics: np.ndarray, colors: Sequence[str] = DEFAULT_COL
     """
     # Obtain test and approaches to compare.
     approaches = np.unique(metrics['approach'])
-    tests = sorted_alphanumeric(np.unique(metrics['test']))
+    tests = _sorted_alphanumeric(np.unique(metrics['test']))
 
     color_map = dict(zip(approaches, colors))
 
