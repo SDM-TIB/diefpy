@@ -15,7 +15,7 @@ from sphinx_gallery.sorting import FileNameSortKey
 
 # -- Project information -----------------------------------------------------
 project = 'diefpy'
-copyright = '2019-2022, Philipp D. Rohde and Nikoleta Themeliotou'
+copyright = '2021-2026, Philipp D. Rohde and Nikoleta Themeliotou'
 author = 'Philipp D. Rohde, Nikoleta Themeliotou'
 
 
