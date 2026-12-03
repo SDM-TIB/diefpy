@@ -10,10 +10,12 @@ The answer traces and the other metrics are represented as structured NumPy arra
 They are created from CSV files by :func:`load_trace` and :func:`load_metrics`, where each column of the file
 is a field of the array. To inspect an array as a table, convert it with ``pandas.DataFrame(array)``.
 """
+import logging
 import math
 import re
 import warnings
 from collections.abc import Sequence
+from itertools import cycle
 
 import matplotlib.lines as mlines
 import matplotlib.pyplot as plt
@@ -32,6 +34,15 @@ except ImportError:  # NumPy < 2.0
 DEFAULT_COLORS = ("#ECC30B", "#D56062", "#84BCDA")
 """Default colors for printing plots: yellow, red, blue"""
 
+logger = logging.getLogger(__name__)
+
+
+def _get_color_map(approaches: np.ndarray, colors: Sequence[str] = DEFAULT_COLORS):
+    if len(approaches) > len(colors):
+        logger.warning(f"More approaches ({len(approaches)}) than colors ({len(colors)}). Colors will be reused.")
+        return dict(zip(approaches, cycle(colors)))
+    else:
+        return dict(zip(approaches, colors))
 
 def _require_test(data: np.ndarray, test: str) -> np.ndarray:
     """
@@ -286,8 +297,7 @@ def plot_answer_trace(inputtrace: np.ndarray, inputtest: str, colors: Sequence[s
     # Obtain test and approaches to compare.
     results = _require_test(inputtrace, inputtest)
     approaches = np.unique(inputtrace['approach'])
-
-    color_map = dict(zip(approaches, colors))
+    color_map = _get_color_map(approaches, colors)
 
     # Generate plot.
     fig, ax = plt.subplots(figsize=(10, 6), dpi=100)
@@ -384,8 +394,7 @@ def plot_execution_time(metrics: np.ndarray, colors: Sequence[str] = DEFAULT_COL
     # Obtain test and approaches to compare.
     approaches = np.unique(metrics['approach'])
     tests = _sorted_alphanumeric(np.unique(metrics['test']))
-
-    color_map = dict(zip(approaches, colors))
+    color_map = _get_color_map(approaches, colors)
 
     fig, ax = plt.subplots(figsize=(0.95*len(tests), 5), dpi=100)
     fig.subplots_adjust(top=0.85, bottom=0.25, left=0.08)
@@ -623,7 +632,7 @@ def plot_performance_of_approaches_with_dieft(allmetrics: np.ndarray, q: str,
 
     # Obtain approaches.
     approaches = np.unique(allmetrics['approach'])
-    color_map = dict(zip(approaches, colors))
+    color_map = _get_color_map(approaches, colors)
     labels = []
     rows = []
     for a in approaches:
@@ -793,7 +802,7 @@ def plot_continuous_efficiency_with_diefk(diefkDF: np.ndarray, q: str, colors: S
     # Obtain approaches.
     approaches = np.unique(diefkDF['approach'])
     labels = []
-    color_map = dict(zip(approaches, colors))
+    color_map = _get_color_map(approaches, colors)
     rows = []
 
     for a in approaches:
