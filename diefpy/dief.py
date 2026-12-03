@@ -109,9 +109,9 @@ def dieft(inputtrace: np.ndarray, inputtest: str, t: float | None = None, contin
         diefpy.dieft(traces, "Q9.sparql", 7.5)
     """
     # Initialize output structure.
-    df = np.empty(shape=0, dtype=[('test', inputtrace['test'].dtype),
-                                  ('approach', inputtrace['approach'].dtype),
-                                  ('dieft', float)])
+    df: np.ndarray = np.empty(shape=0, dtype=[('test', inputtrace['test'].dtype),
+                                              ('approach', inputtrace['approach'].dtype),
+                                              ('dieft', float)])
 
     t = _deprecated_default(t, 't')
     if t is not None and not t >= 0:
@@ -167,9 +167,9 @@ def _diefk(inputtrace: np.ndarray, results: np.ndarray, inputtest: str, k: float
     :return: Structured array with the dief@k values for each approach. Fields of the array: test, approach, diefk.
     """
     # Initialize output structure.
-    df = np.empty(shape=0, dtype=[('test', inputtrace['test'].dtype),
-                                  ('approach', inputtrace['approach'].dtype),
-                                  ('diefk', float)])
+    df: np.ndarray = np.empty(shape=0, dtype=[('test', inputtrace['test'].dtype),
+                                              ('approach', inputtrace['approach'].dtype),
+                                              ('diefk', float)])
 
     # Obtain approaches to compare and k.
     approaches = np.unique(results['approach'])
@@ -537,15 +537,15 @@ def performance_of_approaches_with_dieft(traces: np.ndarray, metrics: np.ndarray
         extended_metrics = diefpy.performance_of_approaches_with_dieft(traces, metrics)
     """
     # Initialize output structure.
-    df = np.empty(shape=0, dtype=[('test', traces['test'].dtype),
-                                  ('approach', traces['approach'].dtype),
-                                  ('tfft', metrics['tfft'].dtype),
-                                  ('totaltime', metrics['totaltime'].dtype),
-                                  ('comp', metrics['comp'].dtype),
-                                  ('throughput', float),
-                                  ('invtfft', float),
-                                  ('invtotaltime', float),
-                                  ('dieft', float)])
+    df: np.ndarray = np.empty(shape=0, dtype=[('test', traces['test'].dtype),
+                                              ('approach', traces['approach'].dtype),
+                                              ('tfft', metrics['tfft'].dtype),
+                                              ('totaltime', metrics['totaltime'].dtype),
+                                              ('comp', metrics['comp'].dtype),
+                                              ('throughput', float),
+                                              ('invtfft', float),
+                                              ('invtotaltime', float),
+                                              ('dieft', float)])
 
     # Obtain tests and approaches.
     tests = np.unique(metrics['test'])
@@ -722,12 +722,12 @@ def continuous_efficiency_with_diefk(traces: np.ndarray) -> np.ndarray:
         diefkDF = diefpy.continuous_efficiency_with_diefk(traces)
     """
     # Initialize output structure.
-    df = np.empty(shape=0, dtype=[('test', traces['test'].dtype),
-                                  ('approach', traces['approach'].dtype),
-                                  ('diefk25', float),
-                                  ('diefk50', float),
-                                  ('diefk75', float),
-                                  ('diefk100', float)])
+    df: np.ndarray = np.empty(shape=0, dtype=[('test', traces['test'].dtype),
+                                              ('approach', traces['approach'].dtype),
+                                              ('diefk25', float),
+                                              ('diefk50', float),
+                                              ('diefk75', float),
+                                              ('diefk100', float)])
 
     # Obtain tests and approaches.
     tests = np.unique(traces['test'])

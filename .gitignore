@@ -5,6 +5,7 @@ diefpy.egg-info/
 example/.ipynb_checkpoints/
 **/ndownloader.figshare.com/
 .pytest_cache/
+.mypy_cache/
 *.pyc
 .pypirc
 docs/examples

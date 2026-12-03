@@ -53,14 +53,16 @@ python -m pip install diefpy
 
 ### Development
 
-The packages needed to run the test suite are listed in `requirements-dev.txt`:
+The packages needed to run the test suite and the type checker are listed in `requirements-dev.txt`:
 ```bash
 python -m pip install -r requirements-dev.txt
 python -m pip install -e .
 pytest
+mypy
 ```
 
 Besides the unit tests, `pytest` also runs the doctests in the docstrings of the package.
+`mypy` checks the type hints of the package, which are shipped to the users of the library (see `py.typed`).
 
 ## Usage 
 We refer the user to the [documentation](https://sdm-tib.github.io/diefpy/) of the library for a detailed explanation of the implemented functionality.
