@@ -1,8 +1,5 @@
 from setuptools import setup
 
-with open("README.md", "r", encoding="utf-8") as fh:
-    long_description = fh.read()
-
 with open("VERSION", "r", encoding="utf-8") as ver:
     version = ver.read()
 
@@ -17,9 +14,6 @@ setup(name='diefpy',
       project_urls={
             "Bug Tracker": "https://github.com/SDM-TIB/diefpy/issues",
       },
-      description='Python package for computing diefficiency metrics dief@t and dief@k.',
-      long_description=long_description,
-      long_description_content_type="text/markdown",
       keywords='metrics benchmarking efficiency diefficiency-metrics dief python',
       install_requires=[
             'matplotlib>=3.5.0',
