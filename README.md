@@ -69,6 +69,16 @@ We refer the user to the [documentation](https://sdm-tib.github.io/diefpy/) of t
 The page also includes some [examples](https://sdm-tib.github.io/diefpy/examples/).
 Additionally, there is an iPython notebook in the `example` folder that demonstrates the use of the diefpy library.
 
+The plot functions return [matplotlib](https://matplotlib.org/) figures that are not managed by pyplot.
+Save them as image files, e.g., as PNG, PDF, or SVG:
+```python
+import diefpy
+
+traces = diefpy.load_trace("https://ndownloader.figshare.com/files/9625852")
+fig = diefpy.plot_answer_trace(traces, "Q9.sparql")
+fig.savefig("answer_trace_Q9.png")
+```
+
 ## Publications
 [1] Maribel Acosta, Maria-Esther Vidal, York Sure-Vetter. Diefficiency Metrics: Measuring the Continuous Efficiency of Query Processing Approaches. In Proceedings of the International Semantic Web Conference, 2017. Nominated to Best Paper Award at the Resource Track. [https://doi.org/10.1007/978-3-319-68204-4_1](https://doi.org/10.1007/978-3-319-68204-4_1)
 

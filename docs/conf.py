@@ -8,6 +8,10 @@ import os
 import re
 import subprocess
 import sys
+
+from matplotlib.figure import Figure
+from sphinx_gallery.scrapers import figure_rst
+
 sys.path.insert(0, os.path.abspath('../'))
 import diefpy
 from sphinx_gallery.sorting import FileNameSortKey
@@ -96,6 +100,44 @@ html_css_files = [
 
 html_copy_source = False
 
+
+# The documentation of all released versions is built with the current version of diefpy, which is imported from the
+# working tree (sphinx-multiversion uses this conf.py for all versions), but with the examples of the respective
+# version. The examples of released versions call Figure.show() to display a figure. This is not possible anymore
+# for the figures of diefpy, which are not managed by pyplot. Instead of failing, remember the figures that are
+# passed to show() so that they are saved for the gallery, as the default scraper does for the figures of pyplot.
+_SHOWN_FIGURES = []
+
+
+def _record_shown_figure(self, warn=True):
+    _SHOWN_FIGURES.append(self)
+
+
+diefpy.dief._Figure.show = _record_shown_figure
+
+
+def diefpy_figure_scraper(block, block_vars, gallery_conf):
+    """
+    Saves the figures that the examples created with diefpy.
+
+    The figures returned by diefpy are not managed by pyplot, which is why the default scraper of sphinx-gallery
+    does not find them. Every figure that is assigned to a variable of the example or that is passed to show()
+    (examples of older versions) is saved once.
+    """
+    scraped = block_vars.setdefault('diefpy_scraped_figures', [])
+    figures = [value for value in block_vars['example_globals'].values() if isinstance(value, Figure)]
+    figures.extend(_SHOWN_FIGURES)
+    _SHOWN_FIGURES.clear()
+    image_paths = []
+    for figure in figures:
+        if not any(figure is known for known in scraped):
+            scraped.append(figure)
+            image_path = next(block_vars['image_path_iterator'])
+            figure.savefig(image_path)
+            image_paths.append(image_path)
+    return figure_rst(image_paths, gallery_conf['src_dir'])
+
+
 # sphinx-gallery configuration
 sphinx_gallery_conf = {
     # disable download all as zip
@@ -106,6 +148,8 @@ sphinx_gallery_conf = {
     'gallery_dirs': ['examples'],
     # specify that examples should be ordered according to filename
     'within_subsection_order': FileNameSortKey,
+    # capture the figures of pyplot and the figures that are returned by diefpy
+    'image_scrapers': ('matplotlib', diefpy_figure_scraper),
     # files to be executed
     'filename_pattern': r'/*\.py',
 }

@@ -1,11 +1,15 @@
+import gc
+import io
 import json
 import pathlib
 import warnings
+import weakref
 from importlib.resources import files
 
 import numpy as np
 import pytest
 from matplotlib.colors import to_hex
+from matplotlib.figure import Figure
 
 import diefpy.dief as diefpy
 
@@ -388,3 +392,118 @@ def test_diefk_rounds_the_number_of_answers_down(traces):
     assert _same(diefpy.diefk2(traces, 'Q9.rq', 0.5), expected)
     assert _same(diefpy.diefk(traces, 'Q9.rq', k + 0.5), expected)
     assert not _same(diefpy.diefk(traces, 'Q9.rq', k + 1), expected)
+
+
+def _with_many_tests(data, n):
+    """Repeats the entries of Q9.rq under n different test names."""
+    base = data[data['test'] == 'Q9.rq']
+    dtype = [(name, 'U8' if name == 'test' else data.dtype[name]) for name in data.dtype.names]
+    parts = []
+    for i in range(n):
+        part = np.empty(len(base), dtype=dtype)
+        for name in data.dtype.names:
+            part[name] = base[name]
+        part['test'] = f'Q{i}'
+        parts.append(part)
+    return np.concatenate(parts)
+
+
+# The plot functions, each called with the sample data; plot_all_* return lists of figures.
+PLOT_FUNCTIONS = {
+    'answer_trace': lambda d: diefpy.plot_answer_trace(d['traces'], 'Q9.rq'),
+    'execution_time': lambda d: diefpy.plot_execution_time(d['metrics']),
+    'performance': lambda d: diefpy.plot_performance_of_approaches_with_dieft(d['performance'], 'Q9.rq'),
+    'continuous_efficiency': lambda d: diefpy.plot_continuous_efficiency_with_diefk(d['efficiency'], 'Q9.rq'),
+    'all_answer_traces': lambda d: diefpy.plot_all_answer_traces(d['traces']),
+    'all_performance': lambda d: diefpy.plot_all_performance_of_approaches_with_dieft(d['performance']),
+    'all_continuous_efficiency': lambda d: diefpy.plot_all_continuous_efficiency_with_diefk(d['efficiency']),
+}
+
+
+@pytest.fixture
+def plot_data(traces, metrics, actual_performance_metrics, actual_continuous_efficiency):
+    return {'traces': traces, 'metrics': metrics,
+            'performance': actual_performance_metrics, 'efficiency': actual_continuous_efficiency}
+
+
+def _as_list(result):
+    return result if isinstance(result, list) else [result]
+
+
+@pytest.mark.filterwarnings("ignore:Tight layout not applied")  # narrow bar chart of the two sample tests
+@pytest.mark.parametrize('name', PLOT_FUNCTIONS)
+def test_plots_do_not_use_pyplot(name, plot_data):
+    import matplotlib.pyplot as plt
+    other = plt.figure()  # an unrelated figure, which is the current figure of pyplot
+    other_ax = other.add_subplot()
+    figures_before = plt.get_fignums()
+
+    figures = _as_list(PLOT_FUNCTIONS[name](plot_data))
+
+    assert figures and all(figure.canvas.manager is None for figure in figures)  # not managed by pyplot
+    assert plt.get_fignums() == figures_before  # nothing was registered and, hence, nothing has to be closed
+    assert plt.gcf() is other  # the global state of pyplot was not touched ...
+    assert not other_ax.lines and not other_ax.patches and not other_ax.texts  # ... and nothing was drawn to it
+    assert other_ax.get_title() == '' and other_ax.get_xlabel() == '' and other_ax.get_ylabel() == ''
+
+
+@pytest.mark.filterwarnings("ignore:Tight layout not applied")  # narrow bar chart of the two sample tests
+@pytest.mark.parametrize('image_format,signature', [('png', b'\x89PNG'), ('pdf', b'%PDF'), ('svg', b'<?xml')])
+@pytest.mark.parametrize('name', ['answer_trace', 'execution_time', 'performance', 'continuous_efficiency'])
+def test_plots_can_be_saved(name, image_format, signature, plot_data):
+    buffer = io.BytesIO()
+    PLOT_FUNCTIONS[name](plot_data).savefig(buffer, format=image_format)
+    assert buffer.getvalue().startswith(signature) and len(buffer.getvalue()) > 1000
+
+
+@pytest.mark.filterwarnings("ignore:Tight layout not applied")  # narrow bar chart of the two sample tests
+def test_figure_sizes_are_fixed(plot_data, traces, metrics):
+    # The sizes are chosen such that the plots align nicely in a paper. They must not change by accident.
+    assert tuple(PLOT_FUNCTIONS['answer_trace'](plot_data).get_size_inches()) == (10, 6)
+    assert PLOT_FUNCTIONS['answer_trace'](plot_data).dpi == 100
+    assert tuple(PLOT_FUNCTIONS['performance'](plot_data).get_size_inches()) == (6, 6)
+    assert tuple(PLOT_FUNCTIONS['continuous_efficiency'](plot_data).get_size_inches()) == (6, 6)
+    # The width of the bar chart depends on the number of tests.
+    for number_of_tests in (2, 25):
+        figure = diefpy.plot_execution_time(_with_many_tests(metrics, number_of_tests))
+        assert tuple(figure.get_size_inches()) == pytest.approx((0.95 * number_of_tests, 5))
+        assert figure.dpi == 100
+    for figure in diefpy.plot_all_answer_traces(traces) + [PLOT_FUNCTIONS['all_performance'](plot_data)[0]]:
+        assert tuple(figure.get_size_inches()) in ((10, 6), (6, 6))
+
+
+@pytest.mark.parametrize('name', ['all_answer_traces', 'all_performance', 'all_continuous_efficiency'])
+def test_plot_all_figures_are_released_and_never_warn(name, traces, metrics):
+    import matplotlib.pyplot as plt
+    many_traces, many_metrics = _with_many_tests(traces, 25), _with_many_tests(metrics, 25)
+    data = {'traces': many_traces, 'metrics': many_metrics,
+            'performance': diefpy.performance_of_approaches_with_dieft(many_traces, many_metrics),
+            'efficiency': diefpy.continuous_efficiency_with_diefk(many_traces)}
+    figures_before = plt.get_fignums()
+
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')  # e.g., "More than 20 figures have been opened"
+        figures = PLOT_FUNCTIONS[name](data)
+    references = [weakref.ref(figure) for figure in figures]
+
+    assert len(figures) == 25 and plt.get_fignums() == figures_before
+    del figures
+    gc.collect()
+    assert all(reference() is None for reference in references)  # nothing keeps the figures alive
+
+
+@pytest.mark.filterwarnings("ignore:Tight layout not applied")
+@pytest.mark.parametrize('name', ['answer_trace', 'execution_time', 'performance', 'continuous_efficiency'])
+def test_plots_are_displayed_as_images_in_notebooks(name, plot_data):
+    # IPython displays objects with _repr_png_, which makes the figures independent of the active matplotlib backend.
+    figure = PLOT_FUNCTIONS[name](plot_data)
+    assert isinstance(figure, Figure)
+    png = figure._repr_png_()
+    assert png.startswith(b'\x89PNG') and len(png) > 1000
+
+
+@pytest.mark.filterwarnings("ignore:Tight layout not applied")
+def test_show_explains_how_to_save_or_display_the_figure(plot_data):
+    figure = PLOT_FUNCTIONS['execution_time'](plot_data)
+    with pytest.raises(AttributeError, match=r'not managed by pyplot.*savefig.*display\(fig\)'):
+        figure.show(warn=False)

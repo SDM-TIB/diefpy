@@ -23,7 +23,7 @@ exp2 = diefpy.continuous_efficiency_with_diefk(traces)
 # Create radar plot to compare the performance of the approaches with **dief@k**
 # at different answer completeness percentages (25%, 50%, 75%, 100%).
 # **Plot interpretation: Lower is better.**
-diefpy.plot_continuous_efficiency_with_diefk(exp2, 'Q9.sparql', COLORS).show()
+fig = diefpy.plot_continuous_efficiency_with_diefk(exp2, 'Q9.sparql', COLORS)
 
 #%%
 # **Conclusion:** For ``Q9.sparql``, the variants nLDE ``Random`` and ``Not Adaptive`` exhibit similar values of

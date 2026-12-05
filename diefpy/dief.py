@@ -9,8 +9,16 @@ answer traces, and thus capturing the answer rate concentration over a time inte
 The answer traces and the other metrics are represented as structured NumPy arrays.
 They are created from CSV files by :func:`load_trace` and :func:`load_metrics`, where each column of the file
 is a field of the array. To inspect an array as a table, convert it with ``pandas.DataFrame(array)``.
+
+The plot functions return :class:`matplotlib.figure.Figure` objects that are not managed by pyplot.
+Hence, they neither use nor change the global state of pyplot, they do not have to be closed, and they are released
+as soon as they are no longer referenced. Save a figure with ``fig.savefig("plot.png")``; the file format is derived
+from the extension, e.g., ``.png``, ``.pdf``, or ``.svg``. In a Jupyter notebook, a figure is displayed if it is the
+last expression of a cell or if it is passed to ``display``. ``Figure.show()`` is not available for figures that are
+not managed by pyplot.
 """
 import logging
+import io
 import math
 import re
 import warnings
@@ -18,7 +26,6 @@ from collections.abc import Sequence
 from itertools import cycle
 
 import matplotlib.lines as mlines
-import matplotlib.pyplot as plt
 import matplotlib.ticker as mticker
 import numpy as np
 from matplotlib.figure import Figure
@@ -273,6 +280,27 @@ def diefk2(inputtrace: np.ndarray, inputtest: str, kp: float | None = None) -> n
     return _diefk(inputtrace, results, inputtest, k)
 
 
+class _Figure(Figure):
+    """
+    A figure that is displayed as an image in Jupyter notebooks and other frontends of IPython.
+
+    The figures returned by the plot functions are not managed by pyplot. Whether frontends display such figures
+    depends on the matplotlib backend that is active in the notebook. IPython falls back to ``_repr_png_`` to
+    display an object, which is independent of the backend.
+    If the inline backend is active, its own formatter for figures takes precedence.
+    """
+
+    def _repr_png_(self) -> bytes:
+        buffer = io.BytesIO()
+        self.savefig(buffer, format='png', bbox_inches='tight')
+        return buffer.getvalue()
+
+    def show(self, warn: bool = True) -> None:
+        raise AttributeError('Figure.show() is not available for the figures of diefpy, which are not managed by '
+                             'pyplot. Save the figure with fig.savefig("plot.png") or, in a Jupyter notebook, '
+                             'display it by passing it to display(fig) or by making it the last expression of a cell.')
+
+
 def plot_answer_trace(inputtrace: np.ndarray, inputtest: str, colors: Sequence[str] = DEFAULT_COLORS) -> Figure:
     """
     Plots the answer trace of a given test for all approaches.
@@ -284,14 +312,15 @@ def plot_answer_trace(inputtrace: np.ndarray, inputtest: str, colors: Sequence[s
     :param inputtrace: Structured array with the answer trace. Fields of the array: test, approach, answer, time.
     :param inputtest: Specifies the specific test to analyze from the answer trace.
     :param colors: List of colors to use for the different approaches.
-    :return: Plot of the answer traces of each approach when evaluating the input test.
+    :return: Figure with the plot of the answer traces of each approach when evaluating the input test.
     :raises ValueError: If the test *inputtest* does not exist. The message lists the available tests.
 
     **Examples**
 
     .. code-block:: python
 
-        diefpy.plot_answer_trace(traces, "Q9.sparql")
+        fig = diefpy.plot_answer_trace(traces, "Q9.sparql")
+        fig.savefig("answer_trace_Q9.png")
         diefpy.plot_answer_trace(traces, "Q9.sparql", ["#ECC30B","#D56062","#84BCDA"])
     """
     # Obtain test and approaches to compare.
@@ -300,18 +329,20 @@ def plot_answer_trace(inputtrace: np.ndarray, inputtest: str, colors: Sequence[s
     color_map = _get_color_map(approaches, colors)
 
     # Generate plot.
-    fig, ax = plt.subplots(figsize=(10, 6), dpi=100)
+    fig = _Figure(figsize=(10, 6), dpi=100)
+    ax = fig.subplots()
     for a in approaches:
         subtrace = results[results['approach'] == a]
         if subtrace.size == 0:
             continue
-        plt.plot(subtrace['time'], subtrace['answer'], color=color_map[a], label=a, marker='o', markeredgewidth=0.0, linestyle='None')
+        ax.plot(subtrace['time'], subtrace['answer'], color=color_map[a], label=a,
+                marker='o', markeredgewidth=0.0, linestyle='None')
 
-    plt.xlabel('Time')
-    plt.ylabel('# Answers Produced')
-    plt.legend(loc='upper left')
-    plt.title(inputtest, fontsize=16, loc="center", pad=20)
-    plt.tight_layout()
+    ax.set_xlabel('Time')
+    ax.set_ylabel('# Answers Produced')
+    ax.legend(loc='upper left')
+    ax.set_title(inputtest, fontsize=16, loc="center", pad=20)
+    fig.tight_layout()
 
     return fig
 
@@ -326,7 +357,7 @@ def plot_all_answer_traces(inputtrace: np.ndarray, colors: Sequence[str] = DEFAU
 
     :param inputtrace: Structured array with the answer trace. Fields of the array: test, approach, answer, time.
     :param colors: List of colors to use for the different approaches.
-    :return: List of plots (one per test) of the answer traces of each approach.
+    :return: List of figures (one per test) with the plots of the answer traces of each approach.
 
     **Examples**
 
@@ -334,6 +365,10 @@ def plot_all_answer_traces(inputtrace: np.ndarray, colors: Sequence[str] = DEFAU
 
         diefpy.plot_all_answer_traces(traces)
         diefpy.plot_all_answer_traces(traces, ["#ECC30B","#D56062","#84BCDA"])
+
+        # save one image per test
+        for i, fig in enumerate(diefpy.plot_all_answer_traces(traces)):
+            fig.savefig(f"answer_trace_{i}.png")
     """
     # Obtain tests.
     tests = np.unique(inputtrace['test'])
@@ -380,13 +415,14 @@ def plot_execution_time(metrics: np.ndarray, colors: Sequence[str] = DEFAULT_COL
     :param metrics: Structured array with the metrics. Fields of the array: test, approach, tfft, totaltime, comp.
     :param colors: List of colors to use for the different approaches.
     :param log_scale: (optional) If log_scale is set to True, logarithmic scale for the y-axis will be used.
-    :return: Plot of the execution time for all tests and approaches in the metrics data provided.
+    :return: Figure with the plot of the execution time for all tests and approaches in the metrics data provided.
 
     **Examples**
 
     .. code-block:: python
 
-        diefpy.plot_execution_time(metrics)
+        fig = diefpy.plot_execution_time(metrics)
+        fig.savefig("execution_time.png")
         diefpy.plot_execution_time(metrics, ["#ECC30B","#D56062","#84BCDA"])
         diefpy.plot_execution_time(metrics, log_scale=True)
         diefpy.plot_execution_time(metrics, ["#ECC30B","#D56062","#84BCDA"], log_scale=True)
@@ -396,7 +432,8 @@ def plot_execution_time(metrics: np.ndarray, colors: Sequence[str] = DEFAULT_COL
     tests = _sorted_alphanumeric(np.unique(metrics['test']))
     color_map = _get_color_map(approaches, colors)
 
-    fig, ax = plt.subplots(figsize=(0.95*len(tests), 5), dpi=100)
+    fig = _Figure(figsize=(0.95*len(tests), 5), dpi=100)
+    ax = fig.subplots()
     fig.subplots_adjust(top=0.85, bottom=0.25, left=0.08)
 
     index = np.arange(len(tests))
@@ -424,16 +461,17 @@ def plot_execution_time(metrics: np.ndarray, colors: Sequence[str] = DEFAULT_COL
 
         offset = compute_x_pos(len(approaches), a_num)
         ax.set_xlim(-0.4, len(tests)-0.6)
-        plt.bar(index + offset, results, bar_width, color=color_map[a], label=a)
+        ax.bar(index + offset, results, bar_width, color=color_map[a], label=a)
 
-    plt.xticks(range(0, len(tests)), tests, rotation=90)
+    ax.set_xticks(range(0, len(tests)))
+    ax.set_xticklabels(tests, rotation=90)
     ax.set_xlabel("Performed Test", fontsize='large', labelpad=10)
     ax.set_ylabel("Execution Time [s]", fontsize='large')
     ax.legend(approaches, bbox_to_anchor=(1, 1), loc="upper left", labelspacing=0.1, fontsize='medium', frameon=False)
-    plt.title("Execution Time for Performed Tests", fontsize=16, loc="center", pad=10)
+    ax.set_title("Execution Time for Performed Tests", fontsize=16, loc="center", pad=10)
     if log_scale:
         ax.set_yscale('log')
-    plt.tight_layout()
+    fig.tight_layout()
 
     return fig
 
@@ -617,7 +655,7 @@ def plot_performance_of_approaches_with_dieft(allmetrics: np.ndarray, q: str,
     :param allmetrics: Structured array with all the metrics from "Experiment 1".
     :param q: ID of the selected test to plot.
     :param colors: List of colors to use for the different approaches.
-    :return: Matplotlib radar plot for the specified test over the provided metrics.
+    :return: Figure with the radar plot for the specified test over the provided metrics.
     :raises ValueError: If the test *q* does not exist. The message lists the available tests.
 
     **Examples**
@@ -625,7 +663,8 @@ def plot_performance_of_approaches_with_dieft(allmetrics: np.ndarray, q: str,
     .. code-block:: python
 
         extended_metrics = diefpy.performance_of_approaches_with_dieft(traces, metrics)
-        diefpy.plot_performance_of_approaches_with_dieft(extended_metrics, "Q9.sparql")
+        fig = diefpy.plot_performance_of_approaches_with_dieft(extended_metrics, "Q9.sparql")
+        fig.savefig("dieft_radar_Q9.png")
         diefpy.plot_performance_of_approaches_with_dieft(extended_metrics, "Q9.sparql", ["#ECC30B","#D56062","#84BCDA"])
     """
     _require_test(allmetrics, q)  # fail early with a helpful message if the test does not exist
@@ -656,7 +695,8 @@ def plot_performance_of_approaches_with_dieft(allmetrics: np.ndarray, q: str,
     theta = radar_factory(N, frame='polygon')
     spoke_labels = ['(TFFT)^-1', '(ET)^-1       ', 'Comp', 'T', '     dief@t']
     case_data = df
-    fig, ax = plt.subplots(figsize=(6, 6), subplot_kw=dict(projection='radar'))
+    fig = _Figure(figsize=(6, 6))
+    ax = fig.subplots(subplot_kw=dict(projection='radar'))
     fig.subplots_adjust(top=0.85, bottom=0.05)
     ax.set_ylim(0, 1)
     ticks_loc = ax.get_yticks()
@@ -672,9 +712,10 @@ def plot_performance_of_approaches_with_dieft(allmetrics: np.ndarray, q: str,
     ax.tick_params(labelsize=14)
     ax.legend(handles=legend_handles, loc=(0.80, 0.90), labelspacing=0.1, fontsize='medium', frameon=False)
 
-    plt.setp(ax.spines.values(), color="grey")
-    plt.title(q, fontsize=16, loc="center", pad=30)
-    plt.tight_layout()
+    for spine in ax.spines.values():
+        spine.set_color("grey")
+    ax.set_title(q, fontsize=16, loc="center", pad=30)
+    fig.tight_layout()
 
     return fig
 
@@ -690,7 +731,7 @@ def plot_all_performance_of_approaches_with_dieft(allmetrics: np.ndarray,
 
     :param allmetrics: Structured array with all the metrics from "Experiment 1".
     :param colors: List of colors to use for the different approaches.
-    :return: List of matplotlib radar plots (one per test) over the provided metrics.
+    :return: List of figures (one per test) with the radar plots over the provided metrics.
 
     **Examples**
 
@@ -699,6 +740,10 @@ def plot_all_performance_of_approaches_with_dieft(allmetrics: np.ndarray,
         extended_metrics = diefpy.performance_of_approaches_with_dieft(traces, metrics)
         diefpy.plot_all_performance_of_approaches_with_dieft(extended_metrics)
         diefpy.plot_all_performance_of_approaches_with_dieft(extended_metrics, ["#ECC30B","#D56062","#84BCDA"])
+
+        # save one image per test
+        for i, fig in enumerate(diefpy.plot_all_performance_of_approaches_with_dieft(extended_metrics)):
+            fig.savefig(f"dieft_radar_{i}.png")
     """
     # Obtain tests.
     tests = np.unique(allmetrics['test'])
@@ -786,7 +831,7 @@ def plot_continuous_efficiency_with_diefk(diefkDF: np.ndarray, q: str, colors: S
     :param diefkDF: Structured array with the results from "Experiment 2".
     :param q: ID of the selected test to plot.
     :param colors: List of colors to use for the different approaches.
-    :return: Matplotlib plot for the specified test over the provided metrics.
+    :return: Figure with the radar plot for the specified test over the provided metrics.
     :raises ValueError: If the test *q* does not exist. The message lists the available tests.
 
     **Examples**
@@ -794,7 +839,8 @@ def plot_continuous_efficiency_with_diefk(diefkDF: np.ndarray, q: str, colors: S
     .. code-block:: python
 
         diefkDF = diefpy.continuous_efficiency_with_diefk(traces)
-        diefpy.plot_continuous_efficiency_with_diefk(diefkDF, "Q9.sparql")
+        fig = diefpy.plot_continuous_efficiency_with_diefk(diefkDF, "Q9.sparql")
+        fig.savefig("diefk_radar_Q9.png")
         diefpy.plot_continuous_efficiency_with_diefk(diefkDF, "Q9.sparql", ["#ECC30B","#D56062","#84BCDA"])
     """
     _require_test(diefkDF, q)  # fail early with a helpful message if the test does not exist
@@ -826,7 +872,8 @@ def plot_continuous_efficiency_with_diefk(diefkDF: np.ndarray, q: str, colors: S
     theta = radar_factory(N, frame='polygon')
     spoke_labels = ['k=25%', 'k=50%      ', 'k=75%', '        k=100%']
     case_data = df
-    fig, ax = plt.subplots(figsize=(6, 6), subplot_kw=dict(projection='radar'))
+    fig = _Figure(figsize=(6, 6))
+    ax = fig.subplots(subplot_kw=dict(projection='radar'))
     fig.subplots_adjust(top=0.85, bottom=0.05)
     ax.set_ylim(0, 1)
     ticks_loc = ax.get_yticks()
@@ -842,9 +889,10 @@ def plot_continuous_efficiency_with_diefk(diefkDF: np.ndarray, q: str, colors: S
 
     ax.legend(handles=legend_handles, loc=(0.80, 0.90), labelspacing=0.1, fontsize='medium', frameon=False)
 
-    plt.setp(ax.spines.values(), color="grey")
-    plt.title(q, fontsize=16, loc="center", pad=30)
-    plt.tight_layout()
+    for spine in ax.spines.values():
+        spine.set_color("grey")
+    ax.set_title(q, fontsize=16, loc="center", pad=30)
+    fig.tight_layout()
 
     return fig
 
@@ -860,8 +908,7 @@ def plot_all_continuous_efficiency_with_diefk(diefkDF: np.ndarray, colors: Seque
 
     :param diefkDF: Structured array with the results from "Experiment 2".
     :param colors: List of colors to use for the different approaches.
-    :return: List of matplotlib plots (one per test) over the provided metrics.
-
+    :return: List of figures (one per test) with the radar plots over the provided metrics.
 
     **Examples**
 
@@ -870,6 +917,10 @@ def plot_all_continuous_efficiency_with_diefk(diefkDF: np.ndarray, colors: Seque
         diefkDF = diefpy.continuous_efficiency_with_diefk(traces)
         diefpy.plot_all_continuous_efficiency_with_diefk(diefkDF)
         diefpy.plot_all_continuous_efficiency_with_diefk(diefkDF, ["#ECC30B","#D56062","#84BCDA"])
+
+        # save one image per test
+        for i, fig in enumerate(diefpy.plot_all_continuous_efficiency_with_diefk(diefkDF)):
+            fig.savefig(f"diefk_radar_{i}.png")
     """
     # Obtain tests.
     tests = np.unique(diefkDF['test'])

@@ -17,7 +17,7 @@ COLORS = ["#ECC30B", "#D56062", "#84BCDA"]
 traces = diefpy.load_trace("https://ndownloader.figshare.com/files/9625852")
 
 # Plot the answer trace recorded in `traces` for query `Q9.sparql`
-diefpy.plot_answer_trace(traces, "Q9.sparql", COLORS).show()
+fig = diefpy.plot_answer_trace(traces, "Q9.sparql", COLORS)
 
 #%%
 # **Conclusion:** For ``Q9.sparql``, we observe that the answer trace of nLDE ``Not Adaptive`` (yellow line) surpasses

@@ -34,7 +34,7 @@ pd.DataFrame(exp1[exp1['test'] == "Q9.sparql"]).head()
 #%%
 # Create radar plot to compare the performance of the approaches with **dief@t** and other metrics.
 # **Plot interpretation: Higher is better.**
-diefpy.plot_performance_of_approaches_with_dieft(exp1, "Q9.sparql", COLORS).show()
+fig = diefpy.plot_performance_of_approaches_with_dieft(exp1, "Q9.sparql", COLORS)
 
 #%%
 # **Conclusion:** For ``Q9.sparql``, the values of the metrics from the literature indicate that the three nLDE

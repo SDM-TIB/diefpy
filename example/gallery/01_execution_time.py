@@ -14,7 +14,11 @@ COLORS = ["#ECC30B", "#D56062", "#84BCDA"]
 metrics = diefpy.load_metrics("https://ndownloader.figshare.com/files/9660316")
 
 # Plot the execution times of all queries and query engines as a bar chart from the metrics file.
-diefpy.plot_execution_time(metrics, COLORS, log_scale=True).show()
+fig = diefpy.plot_execution_time(metrics, COLORS, log_scale=True)
+
+# %%
+# The function returns a :class:`matplotlib.figure.Figure`. Use ``fig.savefig("execution_time.png")`` to save the
+# plot as an image file. The file format is derived from the extension, e.g., ``.png``, ``.pdf``, or ``.svg``.
 
 #%%
 # **Conclusion:** For most of the queries, the performance of the different approaches is comparable in terms of
