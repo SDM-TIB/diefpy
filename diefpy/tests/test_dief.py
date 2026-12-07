@@ -507,3 +507,31 @@ def test_show_explains_how_to_save_or_display_the_figure(plot_data):
     figure = PLOT_FUNCTIONS['execution_time'](plot_data)
     with pytest.raises(AttributeError, match=r'not managed by pyplot.*savefig.*display\(fig\)'):
         figure.show(warn=False)
+
+
+@pytest.mark.parametrize('name,spoke_labels', [
+    ('performance', ['(TFFT)^-1', '(ET)^-1       ', 'Comp', 'T', '     dief@t']),
+    ('continuous_efficiency', ['k=25%', 'k=50%      ', 'k=75%', '        k=100%']),
+])
+def test_radar_plots_spoke_labels_are_padded_on_purpose(name, spoke_labels, plot_data):
+    # The labels are padded with spaces on purpose: they are moved such that they do not overlap with the plot.
+    figure = PLOT_FUNCTIONS[name](plot_data)
+    assert [label.get_text() for label in figure.axes[0].get_xticklabels()] == spoke_labels
+
+
+@pytest.mark.parametrize('name', ['performance', 'continuous_efficiency'])
+def test_radar_plots_label_the_lines_with_the_approaches(name, plot_data):
+    figure = PLOT_FUNCTIONS[name](plot_data)
+    assert [line.get_label() for line in figure.axes[0].lines] == _approaches(plot_data['traces'], 'Q9.rq')
+
+
+def test_plot_radar_works_for_any_metrics():
+    data = np.array([('T', 'A', 1.0, 2.0, 4.0), ('T', 'B', 2.0, 1.0, 2.0), ('S', 'A', 9.0, 9.0, 9.0)],
+                    dtype=[('test', 'U1'), ('approach', 'U1'), ('m1', float), ('m2', float), ('m3', float)])
+    figure = diefpy._plot_radar(data, 'T', diefpy.DEFAULT_COLORS, ('m1', 'm2', 'm3'), ['a', 'b', 'c'])
+    lines = {line.get_label(): list(line.get_ydata()) for line in figure.axes[0].lines}
+    # Each metric is normalized by its maximum over the approaches of the test; the first value closes the polygon.
+    assert lines == {'A': pytest.approx([0.5, 1.0, 1.0, 0.5]), 'B': pytest.approx([1.0, 0.5, 0.5, 1.0])}
+    assert [label.get_text() for label in figure.axes[0].get_xticklabels()] == ['a', 'b', 'c']
+    with pytest.raises(ValueError, match="Test 'X' not found"):
+        diefpy._plot_radar(data, 'X', diefpy.DEFAULT_COLORS, ('m1', 'm2', 'm3'), ['a', 'b', 'c'])

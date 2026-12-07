@@ -643,6 +643,70 @@ def _normalize_by_max(data: np.ndarray) -> np.ndarray:
     return np.divide(data, maxs, out=np.zeros_like(data, dtype=float), where=maxs != 0)
 
 
+def _plot_radar(data: np.ndarray, q: str, colors: Sequence[str], metrics: Sequence[str],
+                spoke_labels: Sequence[str]) -> Figure:
+    """
+    Creates the radar plot of the given metrics of all approaches for a test.
+
+    Each metric is normalized by its maximum value over all approaches, i.e., the best value of a metric is 1.
+
+    :param data: Structured array with the fields test, approach, and the given metrics.
+    :param q: Specifies the specific test to analyze.
+    :param colors: Colors of the approaches.
+    :param metrics: Fields of *data* that are shown, one per spoke of the radar plot.
+    :param spoke_labels: Labels of the spokes in the order of *metrics*. The labels may be padded with spaces
+                         on purpose, which moves them such that they do not overlap with the plot.
+    :return: Figure with the radar plot.
+    :raises ValueError: If the test *q* does not exist.
+    """
+    _require_test(data, q)  # fail early with a helpful message if the test does not exist
+
+    # Obtain approaches.
+    approaches = np.unique(data['approach'])
+    color_map = _get_color_map(approaches, colors)
+    labels = []
+    rows = []
+    for a in approaches:
+        submetric_approaches = data[(data['approach'] == a) & (data['test'] == q)]
+
+        if submetric_approaches.size == 0:
+            continue
+        else:
+            labels.append(a)
+
+        # There is one entry per approach and test; take its scalar values.
+        rows.append([submetric_approaches[metric][0] for metric in metrics])
+
+    # Normalize each metric by its maximum value over all approaches.
+    values = _normalize_by_max(np.array(rows, dtype=float))
+
+    # Plot metrics using spider plot.
+    theta = radar_factory(len(metrics), frame='polygon')
+    fig = _Figure(figsize=(6, 6))
+    ax = fig.subplots(subplot_kw=dict(projection='radar'))
+    fig.subplots_adjust(top=0.85, bottom=0.05)
+    ax.set_ylim(0, 1)
+    ticks_loc = ax.get_yticks()
+    ax.yaxis.set_major_locator(mticker.FixedLocator(ticks_loc))  # type: ignore[arg-type]
+    ax.set_yticklabels("" for _ in ticks_loc)
+    legend_handles = []
+    for row, label in zip(values, labels):
+        legend_handles.append(mlines.Line2D([], [], color=color_map[label], ls='-', label=label))
+        ax.plot(theta, row, label=label, color=color_map[label], zorder=10, clip_on=False)
+        ax.fill(theta, row, label=label, facecolor=color_map[label], alpha=0.15)
+
+    ax.set_varlabels(spoke_labels)  # type: ignore[attr-defined]  # method of the radar axes
+    ax.tick_params(labelsize=14, zorder=0)
+    ax.legend(handles=legend_handles, loc=(0.80, 0.90), labelspacing=0.1, fontsize='medium', frameon=False)
+
+    for spine in ax.spines.values():
+        spine.set_color("grey")
+    ax.set_title(q, fontsize=16, loc="center", pad=30)
+    fig.tight_layout()
+
+    return fig
+
+
 def plot_performance_of_approaches_with_dieft(allmetrics: np.ndarray, q: str,
                                               colors: Sequence[str] = DEFAULT_COLORS) -> Figure:
     """
@@ -667,57 +731,9 @@ def plot_performance_of_approaches_with_dieft(allmetrics: np.ndarray, q: str,
         fig.savefig("dieft_radar_Q9.png")
         diefpy.plot_performance_of_approaches_with_dieft(extended_metrics, "Q9.sparql", ["#ECC30B","#D56062","#84BCDA"])
     """
-    _require_test(allmetrics, q)  # fail early with a helpful message if the test does not exist
-
-    # Obtain approaches.
-    approaches = np.unique(allmetrics['approach'])
-    color_map = _get_color_map(approaches, colors)
-    labels = []
-    rows = []
-    for a in approaches:
-        submetric_approaches = allmetrics[(allmetrics['approach'] == a) & (allmetrics['test'] == q)]
-
-        if submetric_approaches.size == 0:
-            continue
-        else:
-            labels.append(a)
-
-        # There is one entry per approach and test; take its scalar values.
-        rows.append([submetric_approaches[metric][0]
-                     for metric in ('invtfft', 'invtotaltime', 'comp', 'throughput', 'dieft')])
-
-    # Normalize each metric by its maximum value over all approaches.
-    data = _normalize_by_max(np.array(rows, dtype=float))
-
-    # Plot metrics using spider plot.
-    df = data.tolist()
-    N = len(df[0])
-    theta = radar_factory(N, frame='polygon')
-    spoke_labels = ['(TFFT)^-1', '(ET)^-1       ', 'Comp', 'T', '     dief@t']
-    case_data = df
-    fig = _Figure(figsize=(6, 6))
-    ax = fig.subplots(subplot_kw=dict(projection='radar'))
-    fig.subplots_adjust(top=0.85, bottom=0.05)
-    ax.set_ylim(0, 1)
-    ticks_loc = ax.get_yticks()
-    ax.yaxis.set_major_locator(mticker.FixedLocator(ticks_loc))  # type: ignore[arg-type]
-    ax.set_yticklabels("" for _ in ticks_loc)
-    legend_handles = []
-    for d, label in zip(case_data, labels):
-        legend_handles.append(mlines.Line2D([], [], color=color_map[label], ls='-', label=label))
-        ax.plot(theta, d, label=label, color=color_map[label], zorder=10, clip_on=False)
-        ax.fill(theta, d, label=label, facecolor=color_map[label], alpha=0.15)
-
-    ax.set_varlabels(spoke_labels)  # type: ignore[attr-defined]  # method of the radar axes
-    ax.tick_params(labelsize=14)
-    ax.legend(handles=legend_handles, loc=(0.80, 0.90), labelspacing=0.1, fontsize='medium', frameon=False)
-
-    for spine in ax.spines.values():
-        spine.set_color("grey")
-    ax.set_title(q, fontsize=16, loc="center", pad=30)
-    fig.tight_layout()
-
-    return fig
+    # The labels are padded with spaces on purpose: they are moved such that they do not overlap with the plot.
+    return _plot_radar(allmetrics, q, colors, ('invtfft', 'invtotaltime', 'comp', 'throughput', 'dieft'),
+                       ['(TFFT)^-1', '(ET)^-1       ', 'Comp', 'T', '     dief@t'])
 
 
 def plot_all_performance_of_approaches_with_dieft(allmetrics: np.ndarray,
@@ -843,58 +859,9 @@ def plot_continuous_efficiency_with_diefk(diefkDF: np.ndarray, q: str, colors: S
         fig.savefig("diefk_radar_Q9.png")
         diefpy.plot_continuous_efficiency_with_diefk(diefkDF, "Q9.sparql", ["#ECC30B","#D56062","#84BCDA"])
     """
-    _require_test(diefkDF, q)  # fail early with a helpful message if the test does not exist
-
-    # Obtain approaches.
-    approaches = np.unique(diefkDF['approach'])
-    labels = []
-    color_map = _get_color_map(approaches, colors)
-    rows = []
-
-    for a in approaches:
-        submetric_approaches = diefkDF[(diefkDF['approach'] == a) & (diefkDF['test'] == q)]
-
-        if submetric_approaches.size == 0:
-            continue
-        else:
-            labels.append(a)
-
-        # There is one entry per approach and test; take its scalar values.
-        rows.append([submetric_approaches[metric][0]
-                     for metric in ('diefk25', 'diefk50', 'diefk75', 'diefk100')])
-
-    # Normalize each metric by its maximum value over all approaches.
-    data = _normalize_by_max(np.array(rows, dtype=float))
-
-    # Plot metrics using spider plot.
-    df = data.tolist()
-    N = len(df[0])
-    theta = radar_factory(N, frame='polygon')
-    spoke_labels = ['k=25%', 'k=50%      ', 'k=75%', '        k=100%']
-    case_data = df
-    fig = _Figure(figsize=(6, 6))
-    ax = fig.subplots(subplot_kw=dict(projection='radar'))
-    fig.subplots_adjust(top=0.85, bottom=0.05)
-    ax.set_ylim(0, 1)
-    ticks_loc = ax.get_yticks()
-    ax.yaxis.set_major_locator(mticker.FixedLocator(ticks_loc))  # type: ignore[arg-type]
-    ax.set_yticklabels("" for _ in ticks_loc)
-    legend_handles = []
-    for d, label in zip(case_data, labels):
-        legend_handles.append(mlines.Line2D([], [], color=color_map[label], ls='-', label=label))
-        ax.plot(theta, d, color=color_map[label], zorder=10, clip_on=False)
-        ax.fill(theta, d, facecolor=color_map[label], alpha=0.15)
-    ax.set_varlabels(spoke_labels)  # type: ignore[attr-defined]  # method of the radar axes
-    ax.tick_params(labelsize=14, zorder=0)
-
-    ax.legend(handles=legend_handles, loc=(0.80, 0.90), labelspacing=0.1, fontsize='medium', frameon=False)
-
-    for spine in ax.spines.values():
-        spine.set_color("grey")
-    ax.set_title(q, fontsize=16, loc="center", pad=30)
-    fig.tight_layout()
-
-    return fig
+    # The labels are padded with spaces on purpose: they are moved such that they do not overlap with the plot.
+    return _plot_radar(diefkDF, q, colors, ('diefk25', 'diefk50', 'diefk75', 'diefk100'),
+                       ['k=25%', 'k=50%      ', 'k=75%', '        k=100%'])
 
 
 def plot_all_continuous_efficiency_with_diefk(diefkDF: np.ndarray, colors: Sequence[str] = DEFAULT_COLORS) -> list[Figure]:
