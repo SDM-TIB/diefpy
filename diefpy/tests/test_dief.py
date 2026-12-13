@@ -1,4 +1,5 @@
 import gc
+import inspect
 import io
 import json
 import pathlib
@@ -535,3 +536,105 @@ def test_plot_radar_works_for_any_metrics():
     assert [label.get_text() for label in figure.axes[0].get_xticklabels()] == ['a', 'b', 'c']
     with pytest.raises(ValueError, match="Test 'X' not found"):
         diefpy._plot_radar(data, 'X', diefpy.DEFAULT_COLORS, ('m1', 'm2', 'm3'), ['a', 'b', 'c'])
+
+
+# The parameters that were renamed to use the same name for the same kind of data in all functions.
+RENAMED_PARAMETERS = {
+    'dieft': {'inputtrace': 'traces', 'inputtest': 'test'},
+    'diefk': {'inputtrace': 'traces', 'inputtest': 'test'},
+    'diefk2': {'inputtrace': 'traces', 'inputtest': 'test'},
+    'plot_answer_trace': {'inputtrace': 'traces', 'inputtest': 'test'},
+    'plot_all_answer_traces': {'inputtrace': 'traces'},
+    'plot_performance_of_approaches_with_dieft': {'allmetrics': 'extended_metrics', 'q': 'test'},
+    'plot_all_performance_of_approaches_with_dieft': {'allmetrics': 'extended_metrics'},
+    'plot_continuous_efficiency_with_diefk': {'diefkDF': 'continuous_efficiency', 'q': 'test'},
+    'plot_all_continuous_efficiency_with_diefk': {'diefkDF': 'continuous_efficiency'},
+}
+
+
+def _same_result(a, b):
+    if isinstance(a, list):
+        return len(a) == len(b) and all(_same_result(x, y) for x, y in zip(a, b))
+    if isinstance(a, Figure):
+        return a._repr_png_() == b._repr_png_()
+    return _same(a, b)
+
+
+def _required_arguments(function, plot_data):
+    values = {'traces': plot_data['traces'], 'test': 'Q9.rq', 'extended_metrics': plot_data['performance'],
+              'continuous_efficiency': plot_data['efficiency']}
+    return {name: values[name] for name, parameter in inspect.signature(function).parameters.items()
+            if parameter.default is inspect.Parameter.empty}
+
+
+@pytest.mark.parametrize('name', RENAMED_PARAMETERS)
+def test_renamed_parameters_work_with_the_new_names_without_warning(name, plot_data):
+    function = getattr(diefpy, name)
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        function(**_required_arguments(function, plot_data))
+
+
+@pytest.mark.parametrize('name', RENAMED_PARAMETERS)
+def test_renamed_parameters_still_work_with_the_old_names_but_are_deprecated(name, plot_data):
+    function = getattr(diefpy, name)
+    arguments = _required_arguments(function, plot_data)
+    expected = function(**arguments)
+
+    old_arguments = dict(arguments)
+    for old, new in RENAMED_PARAMETERS[name].items():
+        old_arguments[old] = old_arguments.pop(new)
+    with pytest.warns(DeprecationWarning, match=rf'Renamed parameters of {name}\(\)') as record:
+        actual = function(**old_arguments)
+
+    assert len(record) == 1  # one warning per call, independent of the number of renamed parameters
+    message = str(record[0].message)
+    assert all(f"'{old}' to '{new}'" in message for old, new in RENAMED_PARAMETERS[name].items())
+    assert pathlib.Path(record[0].filename).samefile(__file__)  # the warning points to the caller
+    assert _same_result(actual, expected)
+
+
+@pytest.mark.parametrize('name', ['dieft', 'plot_performance_of_approaches_with_dieft'])
+def test_renamed_parameters_can_be_mixed_with_new_names(name, plot_data):
+    function = getattr(diefpy, name)
+    arguments = _required_arguments(function, plot_data)
+    expected = function(**arguments)
+    (old, new), = list(RENAMED_PARAMETERS[name].items())[-1:]  # rename only the last parameter
+    mixed = dict(arguments)
+    mixed[old] = mixed.pop(new)
+    with pytest.warns(DeprecationWarning, match=rf"'{old}' to '{new}'") as record:
+        actual = function(**mixed)
+    assert len(record) == 1 and all(other not in str(record[0].message) for other in list(RENAMED_PARAMETERS[name])[:-1])
+    assert _same_result(actual, expected)
+
+
+@pytest.mark.parametrize('name', RENAMED_PARAMETERS)
+def test_old_and_new_name_of_a_parameter_cannot_be_combined(name, plot_data):
+    function = getattr(diefpy, name)
+    arguments = _required_arguments(function, plot_data)
+    old, new = next(iter(RENAMED_PARAMETERS[name].items()))
+    arguments[old] = arguments[new]
+    with pytest.raises(TypeError, match=rf"'{new}' and its deprecated old name '{old}'"):
+        function(**arguments)
+
+
+def test_public_functions_use_the_same_name_for_the_same_data():
+    old_names = {old for renamed in RENAMED_PARAMETERS.values() for old in renamed}
+    allowed = {'traces', 'test', 'metrics', 'extended_metrics', 'continuous_efficiency', 'colors', 't', 'k', 'kp',
+               'continue_to_end', 'log_scale', 'filename'}
+    functions = [function for name, function in inspect.getmembers(diefpy, inspect.isfunction)
+                 if not name.startswith('_') and function.__module__ == diefpy.__name__]
+    assert len(functions) == 14
+    for function in functions:
+        parameters = set(inspect.signature(function).parameters)
+        assert not parameters & old_names, function.__name__
+        assert parameters <= allowed, (function.__name__, parameters - allowed)
+
+
+def test_renaming_is_documented_for_the_functions_that_were_changed():
+    documentation = diefpy.dieft.__doc__
+    assert 'The parameters ``inputtrace`` and ``inputtest`` were renamed to ``traces`` and ``test``.' in documentation
+    assert documentation.index('.. note::') < documentation.index('**Examples**')
+    assert 'The parameter ``allmetrics`` was renamed to ``extended_metrics``.' in \
+        diefpy.plot_all_performance_of_approaches_with_dieft.__doc__
+    assert '.. note::' not in diefpy.plot_execution_time.__doc__  # nothing was renamed

@@ -17,6 +17,8 @@ from the extension, e.g., ``.png``, ``.pdf``, or ``.svg``. In a Jupyter notebook
 last expression of a cell or if it is passed to ``display``. ``Figure.show()`` is not available for figures that are
 not managed by pyplot.
 """
+import functools
+import inspect
 import logging
 import io
 import math
@@ -24,6 +26,7 @@ import re
 import warnings
 from collections.abc import Sequence
 from itertools import cycle
+from typing import Any, Callable, ParamSpec, TypeVar, cast
 
 import matplotlib.lines as mlines
 import matplotlib.ticker as mticker
@@ -71,6 +74,22 @@ def _require_test(data: np.ndarray, test: str) -> np.ndarray:
     return selection
 
 
+def _caller_stacklevel() -> int:
+    """
+    Computes the stacklevel for ``warnings.warn()`` such that the warning points to the first line outside of this
+    module, i.e., to the code of the user, independent of how many functions of this module are involved.
+
+    :return: The stacklevel, to be used in the function that calls ``warnings.warn()``, which is the caller of this one.
+    """
+    frame = inspect.currentframe()
+    frame = frame.f_back if frame is not None else None  # the function that calls warnings.warn()
+    level = 1
+    while frame is not None and frame.f_code.co_filename == __file__:
+        frame = frame.f_back
+        level += 1
+    return level
+
+
 def _deprecated_default(value, name: str):
     """
     Maps the deprecated value -1, which used to select the default of a parameter, to None.
@@ -82,9 +101,61 @@ def _deprecated_default(value, name: str):
     if value is not None and value == -1:
         warnings.warn(f"Passing {name}=-1 to select the default is deprecated and will be removed in a future "
                       f"version. Omit the argument or pass {name}=None instead.",
-                      DeprecationWarning, stacklevel=3)  # stacklevel=3: report the line calling dieft/diefk/diefk2
+                      DeprecationWarning, stacklevel=_caller_stacklevel())
         return None
     return value
+
+
+P = ParamSpec('P')
+R = TypeVar('R')
+
+
+def _renamed_parameters(**renamed: str) -> Callable[[Callable[P, R]], Callable[P, R]]:
+    """
+    Keeps the old names of renamed parameters working as keyword arguments for the time being.
+
+    Calling the decorated function with an old name emits a DeprecationWarning that points to the calling line and
+    passes the value on under the new name. The renaming is added to the documentation of the function.
+
+    :param renamed: The old names of the parameters mapped to their new names, e.g., ``inputtrace='traces'``.
+    :return: The decorator.
+    """
+    def enumerate_names(names: list[str]) -> str:
+        return ' and '.join(f'``{name}``' for name in names) if len(names) < 3 else \
+            ', '.join(f'``{name}``' for name in names[:-1]) + f', and ``{names[-1]}``'
+
+    def decorator(function: Callable[P, R]) -> Callable[P, R]:
+        @functools.wraps(function)
+        def wrapper(*args: Any, **kwargs: Any) -> Any:
+            used = {old: new for old, new in renamed.items() if old in kwargs}
+            if used:
+                for old, new in used.items():
+                    if new in kwargs:
+                        raise TypeError(f"{function.__name__}() got the parameter '{new}' and its deprecated old name "
+                                        f"'{old}'. Use only '{new}'.")
+                warnings.warn(f"Renamed parameters of {function.__name__}(): "
+                              f"{', '.join(f'{old!r} to {new!r}' for old, new in used.items())}. "
+                              f"The old names are deprecated and will be removed in a future version.",
+                              DeprecationWarning, stacklevel=_caller_stacklevel())
+                for old, new in used.items():
+                    kwargs[new] = kwargs.pop(old)
+            return function(*args, **kwargs)
+
+        # Document the renaming before the examples. The indentation of docstrings depends on the Python version
+        # (it is removed by the compiler since Python 3.13), which is why the documentation is normalized first.
+        single = len(renamed) == 1
+        note = ('.. note::\n'
+                f"   The {'parameter' if single else 'parameters'} {enumerate_names(list(renamed))} "
+                f"{'was' if single else 'were'} renamed to {enumerate_names(list(renamed.values()))}. "
+                f"The old {'name is' if single else 'names are'} deprecated and can still be used as keyword "
+                f"{'argument' if single else 'arguments'}.\n")
+        documentation = inspect.cleandoc(function.__doc__ or '')
+        marker = '**Examples**'
+        wrapper.__doc__ = documentation.replace(marker, note + '\n' + marker, 1) if marker in documentation \
+            else documentation + '\n\n' + note
+        return cast(Callable[P, R], wrapper)
+
+    return decorator
 
 
 def _min_answers(results: np.ndarray) -> int:
@@ -97,7 +168,8 @@ def _min_answers(results: np.ndarray) -> int:
     return min(len(results[results['approach'] == a]) for a in np.unique(results['approach']))
 
 
-def dieft(inputtrace: np.ndarray, inputtest: str, t: float | None = None, continue_to_end: bool = True) -> np.ndarray:
+@_renamed_parameters(inputtrace='traces', inputtest='test')
+def dieft(traces: np.ndarray, test: str, t: float | None = None, continue_to_end: bool = True) -> np.ndarray:
     """
     Computes the **dief@t** metric for a specific test at a given time point *t*.
 
@@ -106,8 +178,8 @@ def dieft(inputtrace: np.ndarray, inputtest: str, t: float | None = None, contin
     By default, the function computes the maximum of the execution time among the approaches
     in the answer trace, i.e., until the point in time when the slowest approach finishes.
 
-    :param inputtrace: Structured array with the answer trace. Fields of the array: test, approach, answer, time.
-    :param inputtest: Specifies the specific test to analyze from the answer trace.
+    :param traces: Structured array with the answer trace. Fields of the array: test, approach, answer, time.
+    :param test: Specifies the specific test to analyze from the answer trace.
     :param t: Point in time to compute dief@t for (t >= 0). By default (None), the function computes the maximum of
               the execution time among the approaches in the answer trace. Passing -1 is deprecated; use None.
     :param continue_to_end: Indicates whether the answer traces are continued until the end of the time frame.
@@ -116,7 +188,7 @@ def dieft(inputtrace: np.ndarray, inputtest: str, t: float | None = None, contin
                             including the ones that finished earlier. If False, the area ends with the last answer
                             that was produced until *t*.
     :return: Structured array with the dief@t values for each approach. Fields of the array: test, approach, dieft.
-    :raises ValueError: If the test *inputtest* does not exist (the message lists the available tests)
+    :raises ValueError: If *test* does not exist (the message lists the available tests)
                         or if *t* is negative.
 
     **Examples**
@@ -127,8 +199,8 @@ def dieft(inputtrace: np.ndarray, inputtest: str, t: float | None = None, contin
         diefpy.dieft(traces, "Q9.sparql", 7.5)
     """
     # Initialize output structure.
-    df: np.ndarray = np.empty(shape=0, dtype=[('test', inputtrace['test'].dtype),
-                                              ('approach', inputtrace['approach'].dtype),
+    df: np.ndarray = np.empty(shape=0, dtype=[('test', traces['test'].dtype),
+                                              ('approach', traces['approach'].dtype),
                                               ('dieft', float)])
 
     t = _deprecated_default(t, 't')
@@ -136,7 +208,7 @@ def dieft(inputtrace: np.ndarray, inputtest: str, t: float | None = None, contin
         raise ValueError(f"t must not be negative, but is {t}.")
 
     # Obtain test and approaches to compare.
-    results = _require_test(inputtrace, inputtest)
+    results = _require_test(traces, test)
     approaches = np.unique(results['approach'])
 
     # Obtain maximum t over all approaches if t is not set.
@@ -149,7 +221,7 @@ def dieft(inputtrace: np.ndarray, inputtest: str, t: float | None = None, contin
         subtrace = results[(results['approach'] == a) & (results['time'] <= t)]
 
         if continue_to_end:
-            com = np.array([(inputtest, a, len(subtrace), t)],
+            com = np.array([(test, a, len(subtrace), t)],
                            dtype=[('test', subtrace['test'].dtype),
                                   ('approach', subtrace['approach'].dtype),
                                   ('answer', int),
@@ -164,7 +236,7 @@ def dieft(inputtrace: np.ndarray, inputtest: str, t: float | None = None, contin
         if len(subtrace) > 1:
             dief = _trapezoid(subtrace['answer'], subtrace['time'])
 
-        res = np.array([(inputtest, a, dief)],
+        res = np.array([(test, a, dief)],
                        dtype=[('test', subtrace['test'].dtype),
                               ('approach', subtrace['approach'].dtype),
                               ('dieft', float)])
@@ -173,20 +245,20 @@ def dieft(inputtrace: np.ndarray, inputtest: str, t: float | None = None, contin
     return df
 
 
-def _diefk(inputtrace: np.ndarray, results: np.ndarray, inputtest: str, k: float | None) -> np.ndarray:
+def _diefk(traces: np.ndarray, results: np.ndarray, test: str, k: float | None) -> np.ndarray:
     """
     Computes dief@k for the answer trace *results* of a single test without validating *k*.
 
-    :param inputtrace: The whole answer trace; only used for the data types of the result.
+    :param traces: The whole answer trace; only used for the data types of the result.
     :param results: The answer trace of the test.
-    :param inputtest: The name of the test.
+    :param test: The name of the test.
     :param k: Number of answers to compute dief@k for. Answers 1 to floor(k) are taken into account.
               If None, the minimum of the total number of answers produced by the approaches is used.
     :return: Structured array with the dief@k values for each approach. Fields of the array: test, approach, diefk.
     """
     # Initialize output structure.
-    df: np.ndarray = np.empty(shape=0, dtype=[('test', inputtrace['test'].dtype),
-                                              ('approach', inputtrace['approach'].dtype),
+    df: np.ndarray = np.empty(shape=0, dtype=[('test', traces['test'].dtype),
+                                              ('approach', traces['approach'].dtype),
                                               ('diefk', float)])
 
     # Obtain approaches to compare and k.
@@ -200,15 +272,16 @@ def _diefk(inputtrace: np.ndarray, results: np.ndarray, inputtest: str, k: float
         subtrace = results[(results['approach'] == a) & (results['answer'] <= k)]
         if len(subtrace) > 1:
             dief = _trapezoid(subtrace['answer'], subtrace['time'])
-        res = np.array([(inputtest, a, dief)],
-                       dtype=[('test', inputtrace['test'].dtype),
-                              ('approach', inputtrace['approach'].dtype),
+        res = np.array([(test, a, dief)],
+                       dtype=[('test', traces['test'].dtype),
+                              ('approach', traces['approach'].dtype),
                               ('diefk', float)])
         df = np.append(df, res, axis=0)
     return df
 
 
-def diefk(inputtrace: np.ndarray, inputtest: str, k: int | None = None) -> np.ndarray:
+@_renamed_parameters(inputtrace='traces', inputtest='test')
+def diefk(traces: np.ndarray, test: str, k: int | None = None) -> np.ndarray:
     """
     Computes the **dief@k** metric for a specific test at a given number of answers *k*.
 
@@ -218,12 +291,12 @@ def diefk(inputtrace: np.ndarray, inputtest: str, k: int | None = None) -> np.nd
     Only the answers 1 to *k* are taken into account, i.e., non-integer values of *k* are rounded down.
     As an area requires at least two answers, dief@k is 0 for an approach if *k* is smaller than 2.
 
-    :param inputtrace: Structured array with the answer trace. Fields of the array: test, approach, answer, time.
-    :param inputtest: Specifies the specific test to analyze from the answer trace.
+    :param traces: Structured array with the answer trace. Fields of the array: test, approach, answer, time.
+    :param test: Specifies the specific test to analyze from the answer trace.
     :param k: Number of answers to compute dief@k for (k >= 1). By default (None), the function computes the minimum
               of the total number of answers produced by the approaches. Passing -1 is deprecated; use None.
     :return: Structured array with the dief@k values for each approach. Fields of the array: test, approach, diefk.
-    :raises ValueError: If the test *inputtest* does not exist (the message lists the available tests)
+    :raises ValueError: If *test* does not exist (the message lists the available tests)
                         or if *k* is smaller than 1.
 
     **Examples**
@@ -237,10 +310,11 @@ def diefk(inputtrace: np.ndarray, inputtest: str, k: int | None = None) -> np.nd
     if k is not None and not k >= 1:
         raise ValueError(f"k must be at least 1, but is {k}.")
 
-    return _diefk(inputtrace, _require_test(inputtrace, inputtest), inputtest, k)
+    return _diefk(traces, _require_test(traces, test), test, k)
 
 
-def diefk2(inputtrace: np.ndarray, inputtest: str, kp: float | None = None) -> np.ndarray:
+@_renamed_parameters(inputtrace='traces', inputtest='test')
+def diefk2(traces: np.ndarray, test: str, kp: float | None = None) -> np.ndarray:
     """
     Computes the **dief@k** metric for a specific test at a given percentage of answers *kp*.
 
@@ -251,13 +325,13 @@ def diefk2(inputtrace: np.ndarray, inputtest: str, kp: float | None = None) -> n
     The resulting number of answers is rounded down. As an area requires at least two answers,
     dief@k is 0 if the number of answers is smaller than 2, e.g., for few answers and a small *kp*.
 
-    :param inputtrace: Structured array with the answer trace. Fields of the array: test, approach, answer, time.
-    :param inputtest: Specifies the specific test to analyze from the answer trace.
+    :param traces: Structured array with the answer trace. Fields of the array: test, approach, answer, time.
+    :param test: Specifies the specific test to analyze from the answer trace.
     :param kp: Ratio of answers to compute dief@k for (0 < kp <= 1). By default (None) and when kp=1.0, this function
                behaves the same as diefk. It computes the kp portion of the minimum number of answers produced by
                the approaches. Passing -1 is deprecated; use None.
     :return: Structured array with the dief@k values for each approach. Fields of the array: test, approach, diefk.
-    :raises ValueError: If the test *inputtest* does not exist (the message lists the available tests)
+    :raises ValueError: If *test* does not exist (the message lists the available tests)
                         or if *kp* is not in the interval (0, 1].
 
     **Examples**
@@ -272,12 +346,12 @@ def diefk2(inputtrace: np.ndarray, inputtest: str, kp: float | None = None) -> n
         raise ValueError(f"kp must be greater than 0 and at most 1, but is {kp}.")
 
     # Obtain k from the minimum number of answers.
-    results = _require_test(inputtrace, inputtest)
+    results = _require_test(traces, test)
     k = _min_answers(results)
     if kp is not None:
         k = math.floor(k * kp)
 
-    return _diefk(inputtrace, results, inputtest, k)
+    return _diefk(traces, results, test, k)
 
 
 class _Figure(Figure):
@@ -301,7 +375,8 @@ class _Figure(Figure):
                              'display it by passing it to display(fig) or by making it the last expression of a cell.')
 
 
-def plot_answer_trace(inputtrace: np.ndarray, inputtest: str, colors: Sequence[str] = DEFAULT_COLORS) -> Figure:
+@_renamed_parameters(inputtrace='traces', inputtest='test')
+def plot_answer_trace(traces: np.ndarray, test: str, colors: Sequence[str] = DEFAULT_COLORS) -> Figure:
     """
     Plots the answer trace of a given test for all approaches.
 
@@ -309,11 +384,11 @@ def plot_answer_trace(inputtrace: np.ndarray, inputtest: str, colors: Sequence[s
     The plot generated by this function shows the answer traces of all approaches
     for the same test, e.g., execution of a specific query.
 
-    :param inputtrace: Structured array with the answer trace. Fields of the array: test, approach, answer, time.
-    :param inputtest: Specifies the specific test to analyze from the answer trace.
+    :param traces: Structured array with the answer trace. Fields of the array: test, approach, answer, time.
+    :param test: Specifies the specific test to analyze from the answer trace.
     :param colors: List of colors to use for the different approaches.
     :return: Figure with the plot of the answer traces of each approach when evaluating the input test.
-    :raises ValueError: If the test *inputtest* does not exist. The message lists the available tests.
+    :raises ValueError: If *test* does not exist. The message lists the available tests.
 
     **Examples**
 
@@ -324,8 +399,8 @@ def plot_answer_trace(inputtrace: np.ndarray, inputtest: str, colors: Sequence[s
         diefpy.plot_answer_trace(traces, "Q9.sparql", ["#ECC30B","#D56062","#84BCDA"])
     """
     # Obtain test and approaches to compare.
-    results = _require_test(inputtrace, inputtest)
-    approaches = np.unique(inputtrace['approach'])
+    results = _require_test(traces, test)
+    approaches = np.unique(traces['approach'])
     color_map = _get_color_map(approaches, colors)
 
     # Generate plot.
@@ -341,13 +416,14 @@ def plot_answer_trace(inputtrace: np.ndarray, inputtest: str, colors: Sequence[s
     ax.set_xlabel('Time')
     ax.set_ylabel('# Answers Produced')
     ax.legend(loc='upper left')
-    ax.set_title(inputtest, fontsize=16, loc="center", pad=20)
+    ax.set_title(test, fontsize=16, loc="center", pad=20)
     fig.tight_layout()
 
     return fig
 
 
-def plot_all_answer_traces(inputtrace: np.ndarray, colors: Sequence[str] = DEFAULT_COLORS) -> list[Figure]:
+@_renamed_parameters(inputtrace='traces')
+def plot_all_answer_traces(traces: np.ndarray, colors: Sequence[str] = DEFAULT_COLORS) -> list[Figure]:
     """
     Plots the answer traces of all tests; one plot per test.
 
@@ -355,7 +431,7 @@ def plot_all_answer_traces(inputtrace: np.ndarray, colors: Sequence[str] = DEFAU
     This function generates one plot per test showing the answer traces of all
     approaches for that specific test.
 
-    :param inputtrace: Structured array with the answer trace. Fields of the array: test, approach, answer, time.
+    :param traces: Structured array with the answer trace. Fields of the array: test, approach, answer, time.
     :param colors: List of colors to use for the different approaches.
     :return: List of figures (one per test) with the plots of the answer traces of each approach.
 
@@ -371,13 +447,13 @@ def plot_all_answer_traces(inputtrace: np.ndarray, colors: Sequence[str] = DEFAU
             fig.savefig(f"answer_trace_{i}.png")
     """
     # Obtain tests.
-    tests = np.unique(inputtrace['test'])
+    tests = np.unique(traces['test'])
 
     plots = []
 
     # Plot the answer traces for each test.
     for t in tests:
-        plots.append(plot_answer_trace(inputtrace, t, colors))
+        plots.append(plot_answer_trace(traces, t, colors))
 
     return plots
 
@@ -643,7 +719,7 @@ def _normalize_by_max(data: np.ndarray) -> np.ndarray:
     return np.divide(data, maxs, out=np.zeros_like(data, dtype=float), where=maxs != 0)
 
 
-def _plot_radar(data: np.ndarray, q: str, colors: Sequence[str], metrics: Sequence[str],
+def _plot_radar(data: np.ndarray, test: str, colors: Sequence[str], metrics: Sequence[str],
                 spoke_labels: Sequence[str]) -> Figure:
     """
     Creates the radar plot of the given metrics of all approaches for a test.
@@ -651,15 +727,15 @@ def _plot_radar(data: np.ndarray, q: str, colors: Sequence[str], metrics: Sequen
     Each metric is normalized by its maximum value over all approaches, i.e., the best value of a metric is 1.
 
     :param data: Structured array with the fields test, approach, and the given metrics.
-    :param q: Specifies the specific test to analyze.
+    :param test: Specifies the specific test to analyze.
     :param colors: Colors of the approaches.
     :param metrics: Fields of *data* that are shown, one per spoke of the radar plot.
     :param spoke_labels: Labels of the spokes in the order of *metrics*. The labels may be padded with spaces
                          on purpose, which moves them such that they do not overlap with the plot.
     :return: Figure with the radar plot.
-    :raises ValueError: If the test *q* does not exist.
+    :raises ValueError: If *test* does not exist.
     """
-    _require_test(data, q)  # fail early with a helpful message if the test does not exist
+    _require_test(data, test)  # fail early with a helpful message if the test does not exist
 
     # Obtain approaches.
     approaches = np.unique(data['approach'])
@@ -667,7 +743,7 @@ def _plot_radar(data: np.ndarray, q: str, colors: Sequence[str], metrics: Sequen
     labels = []
     rows = []
     for a in approaches:
-        submetric_approaches = data[(data['approach'] == a) & (data['test'] == q)]
+        submetric_approaches = data[(data['approach'] == a) & (data['test'] == test)]
 
         if submetric_approaches.size == 0:
             continue
@@ -701,13 +777,14 @@ def _plot_radar(data: np.ndarray, q: str, colors: Sequence[str], metrics: Sequen
 
     for spine in ax.spines.values():
         spine.set_color("grey")
-    ax.set_title(q, fontsize=16, loc="center", pad=30)
+    ax.set_title(test, fontsize=16, loc="center", pad=30)
     fig.tight_layout()
 
     return fig
 
 
-def plot_performance_of_approaches_with_dieft(allmetrics: np.ndarray, q: str,
+@_renamed_parameters(allmetrics='extended_metrics', q='test')
+def plot_performance_of_approaches_with_dieft(extended_metrics: np.ndarray, test: str,
                                               colors: Sequence[str] = DEFAULT_COLORS) -> Figure:
     """
     Generates a radar plot that compares **dief@t** with conventional metrics for a specific test.
@@ -716,11 +793,11 @@ def plot_performance_of_approaches_with_dieft(allmetrics: np.ndarray, q: str,
     "Experiment 1" compares the performance of testing approaches when using metrics defined in the literature
     (*total execution time*, *time for the first tuple*, *throughput*, and *completeness*) and the metric **dief@t**.
 
-    :param allmetrics: Structured array with all the metrics from "Experiment 1".
-    :param q: ID of the selected test to plot.
+    :param extended_metrics: Structured array with all the metrics from "Experiment 1".
+    :param test: ID of the selected test to plot.
     :param colors: List of colors to use for the different approaches.
     :return: Figure with the radar plot for the specified test over the provided metrics.
-    :raises ValueError: If the test *q* does not exist. The message lists the available tests.
+    :raises ValueError: If *test* does not exist. The message lists the available tests.
 
     **Examples**
 
@@ -732,11 +809,12 @@ def plot_performance_of_approaches_with_dieft(allmetrics: np.ndarray, q: str,
         diefpy.plot_performance_of_approaches_with_dieft(extended_metrics, "Q9.sparql", ["#ECC30B","#D56062","#84BCDA"])
     """
     # The labels are padded with spaces on purpose: they are moved such that they do not overlap with the plot.
-    return _plot_radar(allmetrics, q, colors, ('invtfft', 'invtotaltime', 'comp', 'throughput', 'dieft'),
+    return _plot_radar(extended_metrics, test, colors, ('invtfft', 'invtotaltime', 'comp', 'throughput', 'dieft'),
                        ['(TFFT)^-1', '(ET)^-1       ', 'Comp', 'T', '     dief@t'])
 
 
-def plot_all_performance_of_approaches_with_dieft(allmetrics: np.ndarray,
+@_renamed_parameters(allmetrics='extended_metrics')
+def plot_all_performance_of_approaches_with_dieft(extended_metrics: np.ndarray,
                                                   colors: Sequence[str] = DEFAULT_COLORS) -> list[Figure]:
     """
     Generates radar plots that compare dief@t with conventional metrics; one plot per test.
@@ -745,7 +823,7 @@ def plot_all_performance_of_approaches_with_dieft(allmetrics: np.ndarray,
     "Experiment 1" compares the performance of testing approaches when using metrics defined in the literature
     (*total execution time*, *time for the first tuple*, *throughput*, and *completeness*) and the metric **dief@t**.
 
-    :param allmetrics: Structured array with all the metrics from "Experiment 1".
+    :param extended_metrics: Structured array with all the metrics from "Experiment 1".
     :param colors: List of colors to use for the different approaches.
     :return: List of figures (one per test) with the radar plots over the provided metrics.
 
@@ -762,13 +840,13 @@ def plot_all_performance_of_approaches_with_dieft(allmetrics: np.ndarray,
             fig.savefig(f"dieft_radar_{i}.png")
     """
     # Obtain tests.
-    tests = np.unique(allmetrics['test'])
+    tests = np.unique(extended_metrics['test'])
 
     plots = []
 
     # Plot the metrics for each test in "Experiment 1"
     for t in tests:
-        plots.append(plot_performance_of_approaches_with_dieft(allmetrics, t, colors))
+        plots.append(plot_performance_of_approaches_with_dieft(extended_metrics, t, colors))
 
     return plots
 
@@ -789,7 +867,7 @@ def continuous_efficiency_with_diefk(traces: np.ndarray) -> np.ndarray:
 
     .. code-block:: python
 
-        diefkDF = diefpy.continuous_efficiency_with_diefk(traces)
+        continuous_efficiency = diefpy.continuous_efficiency_with_diefk(traces)
     """
     # Initialize output structure.
     df: np.ndarray = np.empty(shape=0, dtype=[('test', traces['test'].dtype),
@@ -835,7 +913,9 @@ def continuous_efficiency_with_diefk(traces: np.ndarray) -> np.ndarray:
     return df
 
 
-def plot_continuous_efficiency_with_diefk(diefkDF: np.ndarray, q: str, colors: Sequence[str] = DEFAULT_COLORS) -> Figure:
+@_renamed_parameters(diefkDF='continuous_efficiency', q='test')
+def plot_continuous_efficiency_with_diefk(continuous_efficiency: np.ndarray, test: str,
+                                          colors: Sequence[str] = DEFAULT_COLORS) -> Figure:
     """
     Generates a radar plot that compares **dief@k** at different answer completeness percentages for a specific test.
 
@@ -844,27 +924,29 @@ def plot_continuous_efficiency_with_diefk(diefkDF: np.ndarray, q: str, colors: S
     "Experiment 2" measures the continuous efficiency of approaches when producing
     the first 25%, 50%, 75%, and 100% of the answers.
 
-    :param diefkDF: Structured array with the results from "Experiment 2".
-    :param q: ID of the selected test to plot.
+    :param continuous_efficiency: Structured array with the results from "Experiment 2".
+    :param test: ID of the selected test to plot.
     :param colors: List of colors to use for the different approaches.
     :return: Figure with the radar plot for the specified test over the provided metrics.
-    :raises ValueError: If the test *q* does not exist. The message lists the available tests.
+    :raises ValueError: If *test* does not exist. The message lists the available tests.
 
     **Examples**
 
     .. code-block:: python
 
-        diefkDF = diefpy.continuous_efficiency_with_diefk(traces)
-        fig = diefpy.plot_continuous_efficiency_with_diefk(diefkDF, "Q9.sparql")
+        continuous_efficiency = diefpy.continuous_efficiency_with_diefk(traces)
+        fig = diefpy.plot_continuous_efficiency_with_diefk(continuous_efficiency, "Q9.sparql")
         fig.savefig("diefk_radar_Q9.png")
-        diefpy.plot_continuous_efficiency_with_diefk(diefkDF, "Q9.sparql", ["#ECC30B","#D56062","#84BCDA"])
+        diefpy.plot_continuous_efficiency_with_diefk(continuous_efficiency, "Q9.sparql", ["#ECC30B","#D56062","#84BCDA"])
     """
     # The labels are padded with spaces on purpose: they are moved such that they do not overlap with the plot.
-    return _plot_radar(diefkDF, q, colors, ('diefk25', 'diefk50', 'diefk75', 'diefk100'),
+    return _plot_radar(continuous_efficiency, test, colors, ('diefk25', 'diefk50', 'diefk75', 'diefk100'),
                        ['k=25%', 'k=50%      ', 'k=75%', '        k=100%'])
 
 
-def plot_all_continuous_efficiency_with_diefk(diefkDF: np.ndarray, colors: Sequence[str] = DEFAULT_COLORS) -> list[Figure]:
+@_renamed_parameters(diefkDF='continuous_efficiency')
+def plot_all_continuous_efficiency_with_diefk(continuous_efficiency: np.ndarray,
+                                              colors: Sequence[str] = DEFAULT_COLORS) -> list[Figure]:
     """
     Generates radar plots that compare **dief@k** at different answer completeness percentages; one per test.
 
@@ -873,7 +955,7 @@ def plot_all_continuous_efficiency_with_diefk(diefkDF: np.ndarray, colors: Seque
     "Experiment 2" measures the continuous efficiency of approaches when producing
     the first 25%, 50%, 75%, and 100% of the answers.
 
-    :param diefkDF: Structured array with the results from "Experiment 2".
+    :param continuous_efficiency: Structured array with the results from "Experiment 2".
     :param colors: List of colors to use for the different approaches.
     :return: List of figures (one per test) with the radar plots over the provided metrics.
 
@@ -881,20 +963,20 @@ def plot_all_continuous_efficiency_with_diefk(diefkDF: np.ndarray, colors: Seque
 
     .. code-block:: python
 
-        diefkDF = diefpy.continuous_efficiency_with_diefk(traces)
-        diefpy.plot_all_continuous_efficiency_with_diefk(diefkDF)
-        diefpy.plot_all_continuous_efficiency_with_diefk(diefkDF, ["#ECC30B","#D56062","#84BCDA"])
+        continuous_efficiency = diefpy.continuous_efficiency_with_diefk(traces)
+        diefpy.plot_all_continuous_efficiency_with_diefk(continuous_efficiency)
+        diefpy.plot_all_continuous_efficiency_with_diefk(continuous_efficiency, ["#ECC30B","#D56062","#84BCDA"])
 
         # save one image per test
-        for i, fig in enumerate(diefpy.plot_all_continuous_efficiency_with_diefk(diefkDF)):
+        for i, fig in enumerate(diefpy.plot_all_continuous_efficiency_with_diefk(continuous_efficiency)):
             fig.savefig(f"diefk_radar_{i}.png")
     """
     # Obtain tests.
-    tests = np.unique(diefkDF['test'])
+    tests = np.unique(continuous_efficiency['test'])
 
     plots = []
     # Plot the metrics for each test in "Experiment 2"
     for t in tests:
-        plots.append(plot_continuous_efficiency_with_diefk(diefkDF, t, colors))
+        plots.append(plot_continuous_efficiency_with_diefk(continuous_efficiency, t, colors))
 
     return plots
