@@ -1,8 +1,12 @@
+import functools
 import gc
+import http.server
 import inspect
 import io
 import json
 import pathlib
+import sys
+import threading
 import warnings
 import weakref
 from importlib.resources import files
@@ -178,6 +182,71 @@ def test_loaders_return_one_dimensional_array_for_single_row(tmp_path, loader, h
     assert result.ndim == 1
     assert len(result) == 1
     assert result.dtype.names == expected_fields
+
+
+class _QuietServer(http.server.ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        # NumPy checks whether a URL exists and closes the connection before the response was read completely
+        if not isinstance(sys.exc_info()[1], (BrokenPipeError, ConnectionResetError)):
+            super().handle_error(request, client_address)
+
+
+class _QuietHandler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+@pytest.fixture(scope='module')
+def data_url(tmp_path_factory):
+    """Serves the sample data on a local web server like the tutorial loads its data from a web server."""
+    directory = tmp_path_factory.mktemp('served_data')
+    for name in ('traces.csv', 'metrics.csv'):
+        (directory / name).write_bytes(pathlib.Path(_resource_path('diefpy', f'data/{name}')).read_bytes())
+    try:
+        server = _QuietServer(('127.0.0.1', 0), functools.partial(_QuietHandler, directory=str(directory)))
+    except OSError as error:
+        pytest.skip(f'cannot start a local web server: {error}')
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv('NO_PROXY', '127.0.0.1')  # do not send the requests to a proxy of the system
+        patch.setenv('no_proxy', '127.0.0.1')
+        yield f'http://127.0.0.1:{server.server_address[1]}'
+    server.shutdown()
+    server.server_close()
+    thread.join()
+
+
+@pytest.mark.parametrize('loader,name', [(diefpy.load_trace, 'traces.csv'), (diefpy.load_metrics, 'metrics.csv')])
+def test_loaders_read_data_from_a_url(loader, name, data_url, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)  # NumPy keeps a copy of the downloaded file in the working directory
+    from_url = loader(f'{data_url}/{name}')
+    from_file = loader(_resource_path('diefpy', f'data/{name}'))
+    assert from_url.dtype == from_file.dtype
+    assert len(from_url) == len(from_file) > 0
+    assert (from_url == from_file).all()
+
+
+def test_results_of_data_from_urls_are_the_same_as_the_ones_of_files(data_url, tmp_path, monkeypatch):
+    # the workflow of the tutorial: load the answer traces and the metrics from URLs and compute the metrics
+    monkeypatch.chdir(tmp_path)
+    traces_from_url = diefpy.load_trace(f'{data_url}/traces.csv')
+    metrics_from_url = diefpy.load_metrics(f'{data_url}/metrics.csv')
+    traces_from_file = diefpy.load_trace(_resource_path('diefpy', 'data/traces.csv'))
+    metrics_from_file = diefpy.load_metrics(_resource_path('diefpy', 'data/metrics.csv'))
+    assert _same(diefpy.performance_of_approaches_with_dieft(traces_from_url, metrics_from_url),
+                 diefpy.performance_of_approaches_with_dieft(traces_from_file, metrics_from_file))
+    assert _same(diefpy.continuous_efficiency_with_diefk(traces_from_url),
+                 diefpy.continuous_efficiency_with_diefk(traces_from_file))
+
+
+@pytest.mark.parametrize('loader', [diefpy.load_trace, diefpy.load_metrics])
+def test_loaders_raise_file_not_found_error_for_missing_files_and_urls(loader, data_url, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(FileNotFoundError, match='missing.csv'):
+        loader(str(tmp_path / 'missing.csv'))
+    with pytest.raises(FileNotFoundError, match='missing.csv'):
+        loader(f'{data_url}/missing.csv')
 
 
 def _approaches(data, test):
