@@ -38,6 +38,8 @@ def radar_factory(num_vars: int, frame: str = 'circle'):
         """
         name = 'radar'
         PolarTransform = RadarTransform
+        num_spokes = num_vars  # the number of spokes and their angles are needed to draw on an existing axes
+        spoke_angles = theta
 
         def __init__(self, *args, **kwargs):
             super().__init__(*args, **kwargs)

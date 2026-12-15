@@ -15,6 +15,7 @@ import numpy as np
 import pytest
 from matplotlib.colors import to_hex
 from matplotlib.figure import Figure
+from matplotlib.patches import Rectangle
 
 import diefpy.dief as diefpy
 
@@ -690,12 +691,13 @@ def test_old_and_new_name_of_a_parameter_cannot_be_combined(name, plot_data):
 def test_public_functions_use_the_same_name_for_the_same_data():
     old_names = {old for renamed in RENAMED_PARAMETERS.values() for old in renamed}
     allowed = {'traces', 'test', 'metrics', 'extended_metrics', 'continuous_efficiency', 'colors', 't', 'k', 'kp',
-               'continue_to_end', 'log_scale', 'filename'}
+               'continue_to_end', 'log_scale', 'filename', 'ax', 'fig', 'num_spokes'}
     functions = [function for name, function in inspect.getmembers(diefpy, inspect.isfunction)
                  if not name.startswith('_') and function.__module__ == diefpy.__name__]
-    assert len(functions) == 14
+    assert len(functions) == 15
     for function in functions:
-        parameters = set(inspect.signature(function).parameters)
+        parameters = {name for name, parameter in inspect.signature(function).parameters.items()
+                      if parameter.kind not in (inspect.Parameter.VAR_POSITIONAL, inspect.Parameter.VAR_KEYWORD)}
         assert not parameters & old_names, function.__name__
         assert parameters <= allowed, (function.__name__, parameters - allowed)
 
@@ -707,3 +709,138 @@ def test_renaming_is_documented_for_the_functions_that_were_changed():
     assert 'The parameter ``allmetrics`` was renamed to ``extended_metrics``.' in \
         diefpy.plot_all_performance_of_approaches_with_dieft.__doc__
     assert '.. note::' not in diefpy.plot_execution_time.__doc__  # nothing was renamed
+
+
+# How to draw the plots on an axes: the function and the creation of a suitable axes.
+DRAW_ON_AXES = {
+    'answer_trace': (lambda d, ax: diefpy.plot_answer_trace(d['traces'], 'Q9.rq', ax=ax),
+                     lambda fig: fig.add_subplot()),
+    'execution_time': (lambda d, ax: diefpy.plot_execution_time(d['metrics'], ax=ax),
+                       lambda fig: fig.add_subplot()),
+    'performance': (lambda d, ax: diefpy.plot_performance_of_approaches_with_dieft(d['performance'], 'Q9.rq', ax=ax),
+                    lambda fig: diefpy.add_radar_subplot(fig, 5)),
+    'continuous_efficiency': (lambda d, ax: diefpy.plot_continuous_efficiency_with_diefk(d['efficiency'], 'Q9.rq', ax=ax),
+                              lambda fig: diefpy.add_radar_subplot(fig, 4)),
+}
+
+
+def _plot_content(ax):
+    """The data of the plot on an axes: the lines, the heights of the bars, and the texts."""
+    ax.figure.savefig(io.BytesIO(), format='png')  # draw the figure, matplotlib 3.5 creates the tick labels only then
+    return ([line.get_xydata().tolist() for line in ax.lines],
+            [patch.get_height() for patch in ax.patches if isinstance(patch, Rectangle)],
+            ax.get_title(), ax.get_xlabel(), ax.get_ylabel(),
+            [text.get_text() for text in ax.get_xticklabels()])
+
+
+@pytest.mark.filterwarnings("ignore:Tight layout not applied")  # narrow bar chart of the two sample tests
+@pytest.mark.parametrize('name', DRAW_ON_AXES)
+def test_plots_can_be_drawn_on_a_given_axes(name, plot_data):
+    draw, create_axes = DRAW_ON_AXES[name]
+    figure = Figure(figsize=(7, 3))
+    ax = create_axes(figure)
+    subplot_parameters = vars(figure.subplotpars).copy()
+
+    returned = draw(plot_data, ax)
+
+    assert returned is figure  # the figure that contains the axes
+    assert tuple(figure.get_size_inches()) == (7, 3)  # size and layout are up to the caller
+    assert vars(figure.subplotpars) == subplot_parameters
+    assert len(figure.axes) == 1  # nothing was added
+    # the same plot as the plot of the figure that is created by the function
+    assert _plot_content(ax) == _plot_content(PLOT_FUNCTIONS[name](plot_data).axes[0])
+    assert ax.lines or ax.patches
+
+
+@pytest.mark.parametrize('name', DRAW_ON_AXES)
+def test_plots_on_a_given_axes_do_not_use_pyplot(name, plot_data):
+    import matplotlib.pyplot as plt
+    draw, create_axes = DRAW_ON_AXES[name]
+    figures_before = plt.get_fignums()
+    figure = Figure()
+    draw(plot_data, create_axes(figure))
+    assert plt.get_fignums() == figures_before
+
+
+@pytest.mark.filterwarnings("ignore:Tight layout not applied")  # narrow bar chart of the two sample tests
+def test_several_plots_can_be_combined_in_one_figure(plot_data):
+    figure = Figure(figsize=(18, 6))
+    diefpy.plot_answer_trace(plot_data['traces'], 'Q9.rq', ax=figure.add_subplot(1, 3, 1))
+    diefpy.plot_performance_of_approaches_with_dieft(plot_data['performance'], 'Q9.rq',
+                                                     ax=diefpy.add_radar_subplot(figure, 5, 1, 3, 2))
+    diefpy.plot_continuous_efficiency_with_diefk(plot_data['efficiency'], 'Q14.rq',
+                                                 ax=diefpy.add_radar_subplot(figure, 4, 1, 3, 3))
+
+    assert [ax.get_title() for ax in figure.axes] == ['Q9.rq', 'Q9.rq', 'Q14.rq']
+    assert [getattr(ax, 'num_spokes', None) for ax in figure.axes] == [None, 5, 4]
+    positions = [tuple(ax.get_position().bounds) for ax in figure.axes]
+    assert len(set(positions)) == 3 and positions == sorted(positions)  # next to each other
+    buffer = io.BytesIO()
+    figure.savefig(buffer, format='png')
+    assert buffer.getvalue().startswith(b'\x89PNG')
+
+
+@pytest.mark.parametrize('name,create_axes,message', [
+    ('performance', lambda fig: fig.add_subplot(),
+     r'ax must be a radar axes with 5 spokes.*add_radar_subplot\(fig, 5, \.\.\.\).*but it is an axes of type'),
+    ('performance', lambda fig: diefpy.add_radar_subplot(fig, 4),
+     r'radar axes with 5 spokes.*but it is a radar axes with 4 spokes'),
+    ('continuous_efficiency', lambda fig: diefpy.add_radar_subplot(fig, 5),
+     r'radar axes with 4 spokes.*but it is a radar axes with 5 spokes'),
+])
+def test_radar_plots_need_a_radar_axes_with_matching_spokes(name, create_axes, message, plot_data):
+    draw, _ = DRAW_ON_AXES[name]
+    figure = Figure()
+    with pytest.raises(ValueError, match=message):
+        draw(plot_data, create_axes(figure))
+
+
+def test_add_radar_subplot_adds_a_radar_axes_at_the_given_position():
+    figure = Figure()
+    ax = diefpy.add_radar_subplot(figure, 5, 1, 2, 2, label='second')
+    assert ax.num_spokes == 5 and len(ax.spoke_angles) == 5
+    assert ax.get_label() == 'second'  # further arguments are passed on to add_subplot
+    assert tuple(ax.get_position().bounds)[0] > 0.5  # the right one of two plots next to each other
+    assert diefpy.add_radar_subplot(figure, 4).num_spokes == 4
+
+
+@pytest.mark.parametrize('num_spokes', [-1, 0, 2])
+def test_add_radar_subplot_needs_at_least_three_spokes(num_spokes):
+    with pytest.raises(ValueError, match=rf'at least 3 spokes, but num_spokes is {num_spokes}'):
+        diefpy.add_radar_subplot(Figure(), num_spokes)
+
+
+def test_radar_axes_with_different_numbers_of_spokes_can_be_used_in_one_figure(plot_data):
+    # creating an axes with another number of spokes must not change the axes that were created before
+    figure = Figure(figsize=(12, 6))
+    ax5 = diefpy.add_radar_subplot(figure, 5, 1, 2, 1)
+    ax4 = diefpy.add_radar_subplot(figure, 4, 1, 2, 2)
+    diefpy.plot_continuous_efficiency_with_diefk(plot_data['efficiency'], 'Q9.rq', ax=ax4)
+    diefpy.plot_performance_of_approaches_with_dieft(plot_data['performance'], 'Q9.rq', ax=ax5)
+    assert [len(ax.lines[0].get_xdata()) for ax in (ax5, ax4)] == [6, 5]  # the polygons are closed
+
+
+def test_plots_can_be_drawn_in_subfigures(plot_data):
+    figure = Figure(figsize=(10, 5))
+    left, right = figure.subfigures(1, 2)
+    returned = diefpy.plot_answer_trace(plot_data['traces'], 'Q9.rq', ax=left.subplots())
+    assert returned is figure  # the figure and not the subfigure
+    ax = diefpy.add_radar_subplot(right, 5)
+    assert diefpy.plot_performance_of_approaches_with_dieft(plot_data['performance'], 'Q9.rq', ax=ax) is figure
+    buffer = io.BytesIO()
+    figure.savefig(buffer, format='png')
+    assert len(buffer.getvalue()) > 1000
+
+
+def test_plots_can_be_drawn_on_the_axes_of_pyplot(plot_data):
+    import matplotlib.pyplot as plt
+    figure, ax = plt.subplots()
+    assert diefpy.plot_answer_trace(plot_data['traces'], 'Q9.rq', ax=ax) is figure
+    assert plt.fignum_exists(figure.number)  # the figure is still managed by pyplot
+
+
+def test_plots_on_a_given_axes_still_check_the_test(plot_data):
+    figure = Figure()
+    with pytest.raises(ValueError, match="Test 'Q99' not found"):
+        diefpy.plot_answer_trace(plot_data['traces'], 'Q99', ax=figure.add_subplot())
+    assert not figure.axes[0].lines  # nothing was drawn

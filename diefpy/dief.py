@@ -16,6 +16,9 @@ as soon as they are no longer referenced. Save a figure with ``fig.savefig("plot
 from the extension, e.g., ``.png``, ``.pdf``, or ``.svg``. In a Jupyter notebook, a figure is displayed if it is the
 last expression of a cell or if it is passed to ``display``. ``Figure.show()`` is not available for figures that are
 not managed by pyplot.
+
+To combine several plots in one figure, pass an axes to the plot functions with the parameter ``ax``. The radar plots need
+an axes that is created by :func:`add_radar_subplot`.
 """
 import functools
 import inspect
@@ -31,7 +34,8 @@ from typing import Any, Callable, ParamSpec, TypeVar, cast
 import matplotlib.lines as mlines
 import matplotlib.ticker as mticker
 import numpy as np
-from matplotlib.figure import Figure
+from matplotlib.axes import Axes
+from matplotlib.figure import Figure, SubFigure
 
 from diefpy.radaraxes import radar_factory
 
@@ -376,7 +380,8 @@ class _Figure(Figure):
 
 
 @_renamed_parameters(inputtrace='traces', inputtest='test')
-def plot_answer_trace(traces: np.ndarray, test: str, colors: Sequence[str] = DEFAULT_COLORS) -> Figure:
+def plot_answer_trace(traces: np.ndarray, test: str, colors: Sequence[str] = DEFAULT_COLORS,
+                      ax: Axes | None = None) -> Figure:
     """
     Plots the answer trace of a given test for all approaches.
 
@@ -387,7 +392,11 @@ def plot_answer_trace(traces: np.ndarray, test: str, colors: Sequence[str] = DEF
     :param traces: Structured array with the answer trace. Fields of the array: test, approach, answer, time.
     :param test: Specifies the specific test to analyze from the answer trace.
     :param colors: List of colors to use for the different approaches.
+    :param ax: Axes to draw the plot on, e.g., to combine several plots in one figure. By default (None), a new
+               figure of the usual size is created. If *ax* is given, only the plot is drawn on it, and the size and
+               the layout of its figure are not changed, which is up to the caller.
     :return: Figure with the plot of the answer traces of each approach when evaluating the input test.
+             If *ax* is given, this is the figure that contains *ax*.
     :raises ValueError: If *test* does not exist. The message lists the available tests.
 
     **Examples**
@@ -404,8 +413,8 @@ def plot_answer_trace(traces: np.ndarray, test: str, colors: Sequence[str] = DEF
     color_map = _get_color_map(approaches, colors)
 
     # Generate plot.
-    fig = _Figure(figsize=(10, 6), dpi=100)
-    ax = fig.subplots()
+    new_figure = ax is None
+    fig, ax = _figure_and_axes(ax, figsize=(10, 6), dpi=100)
     for a in approaches:
         subtrace = results[results['approach'] == a]
         if subtrace.size == 0:
@@ -417,7 +426,8 @@ def plot_answer_trace(traces: np.ndarray, test: str, colors: Sequence[str] = DEF
     ax.set_ylabel('# Answers Produced')
     ax.legend(loc='upper left')
     ax.set_title(test, fontsize=16, loc="center", pad=20)
-    fig.tight_layout()
+    if new_figure:
+        fig.tight_layout()
 
     return fig
 
@@ -481,7 +491,8 @@ def _sorted_alphanumeric(list_):
     return sorted(list_, key=alphanumeric_key)
 
 
-def plot_execution_time(metrics: np.ndarray, colors: Sequence[str] = DEFAULT_COLORS, log_scale: bool = False) -> Figure:
+def plot_execution_time(metrics: np.ndarray, colors: Sequence[str] = DEFAULT_COLORS, log_scale: bool = False,
+                        ax: Axes | None = None) -> Figure:
     """
     Creates a bar chart with the overall *execution time* for all the tests and approaches in the metrics data.
 
@@ -491,7 +502,11 @@ def plot_execution_time(metrics: np.ndarray, colors: Sequence[str] = DEFAULT_COL
     :param metrics: Structured array with the metrics. Fields of the array: test, approach, tfft, totaltime, comp.
     :param colors: List of colors to use for the different approaches.
     :param log_scale: (optional) If log_scale is set to True, logarithmic scale for the y-axis will be used.
+    :param ax: Axes to draw the plot on, e.g., to combine several plots in one figure. By default (None), a new
+               figure of the usual size is created. If *ax* is given, only the plot is drawn on it, and the size and
+               the layout of its figure are not changed, which is up to the caller.
     :return: Figure with the plot of the execution time for all tests and approaches in the metrics data provided.
+             If *ax* is given, this is the figure that contains *ax*.
 
     **Examples**
 
@@ -508,9 +523,10 @@ def plot_execution_time(metrics: np.ndarray, colors: Sequence[str] = DEFAULT_COL
     tests = _sorted_alphanumeric(np.unique(metrics['test']))
     color_map = _get_color_map(approaches, colors)
 
-    fig = _Figure(figsize=(0.95*len(tests), 5), dpi=100)
-    ax = fig.subplots()
-    fig.subplots_adjust(top=0.85, bottom=0.25, left=0.08)
+    new_figure = ax is None
+    fig, ax = _figure_and_axes(ax, figsize=(0.95*len(tests), 5), dpi=100)
+    if new_figure:
+        fig.subplots_adjust(top=0.85, bottom=0.25, left=0.08)
 
     index = np.arange(len(tests))
     bar_width = 0.8 / len(approaches)
@@ -547,7 +563,8 @@ def plot_execution_time(metrics: np.ndarray, colors: Sequence[str] = DEFAULT_COL
     ax.set_title("Execution Time for Performed Tests", fontsize=16, loc="center", pad=10)
     if log_scale:
         ax.set_yscale('log')
-    fig.tight_layout()
+    if new_figure:
+        fig.tight_layout()
 
     return fig
 
@@ -719,8 +736,75 @@ def _normalize_by_max(data: np.ndarray) -> np.ndarray:
     return np.divide(data, maxs, out=np.zeros_like(data, dtype=float), where=maxs != 0)
 
 
+def _root_figure(ax: Axes) -> Figure:
+    """
+    Returns the figure that contains an axes, also if the axes belongs to a subfigure.
+
+    :param ax: The axes.
+    :return: The figure.
+    """
+    figure = ax.figure
+    while isinstance(figure, SubFigure) and figure.figure is not figure:
+        figure = figure.figure
+    return cast(Figure, figure)
+
+
+def _figure_and_axes(ax: Axes | None, **figure_arguments: Any) -> tuple[Figure, Axes]:
+    """
+    Returns the figure and the axes to draw a plot on.
+
+    :param ax: The axes to draw on, or None to create a new figure.
+    :param figure_arguments: Arguments of the new figure, e.g., its size.
+    :return: The figure and the axes. If *ax* is given, this is the axes with its figure.
+    """
+    if ax is not None:
+        return _root_figure(ax), ax
+    figure = _Figure(**figure_arguments)
+    return figure, figure.subplots()
+
+
+def add_radar_subplot(fig: Figure | SubFigure, num_spokes: int, *args: Any, **kwargs: Any) -> Axes:
+    """
+    Adds an axes for a radar plot to a figure, e.g., to combine several plots in one figure.
+
+    The radar plots :func:`plot_performance_of_approaches_with_dieft` (5 spokes) and
+    :func:`plot_continuous_efficiency_with_diefk` (4 spokes) draw on an axes that is created by this function
+    if they are given the parameter ``ax``. The position of the axes is given as for ``Figure.add_subplot``.
+
+    :param fig: The figure to add the axes to.
+    :param num_spokes: The number of spokes of the radar plot, which must be at least 3.
+    :param args: The position of the axes in the figure, e.g., ``1, 3, 2`` for the second of three plots next to each
+                 other, as for ``Figure.add_subplot``. By default, the axes fills the figure.
+    :param kwargs: Further arguments for ``Figure.add_subplot``, e.g., ``label``.
+    :return: The axes of the radar plot.
+    :raises ValueError: If *num_spokes* is less than 3.
+
+    **Examples**
+
+    .. code-block:: python
+
+        from matplotlib.figure import Figure
+
+        extended_metrics = diefpy.performance_of_approaches_with_dieft(traces, metrics)
+        continuous_efficiency = diefpy.continuous_efficiency_with_diefk(traces)
+
+        # three plots next to each other in one figure
+        fig = Figure(figsize=(18, 6))
+        diefpy.plot_answer_trace(traces, "Q9.sparql", ax=fig.add_subplot(1, 3, 1))
+        diefpy.plot_performance_of_approaches_with_dieft(
+            extended_metrics, "Q9.sparql", ax=diefpy.add_radar_subplot(fig, 5, 1, 3, 2))
+        diefpy.plot_continuous_efficiency_with_diefk(
+            continuous_efficiency, "Q9.sparql", ax=diefpy.add_radar_subplot(fig, 4, 1, 3, 3))
+        fig.savefig("combined.png")
+    """
+    if num_spokes < 3:
+        raise ValueError(f"A radar plot needs at least 3 spokes, but num_spokes is {num_spokes}.")
+    radar_factory(num_spokes, frame='polygon')  # registers the projection with this number of spokes
+    return fig.add_subplot(*args, projection='radar', **kwargs)
+
+
 def _plot_radar(data: np.ndarray, test: str, colors: Sequence[str], metrics: Sequence[str],
-                spoke_labels: Sequence[str]) -> Figure:
+                spoke_labels: Sequence[str], ax: Axes | None = None) -> Figure:
     """
     Creates the radar plot of the given metrics of all approaches for a test.
 
@@ -732,10 +816,17 @@ def _plot_radar(data: np.ndarray, test: str, colors: Sequence[str], metrics: Seq
     :param metrics: Fields of *data* that are shown, one per spoke of the radar plot.
     :param spoke_labels: Labels of the spokes in the order of *metrics*. The labels may be padded with spaces
                          on purpose, which moves them such that they do not overlap with the plot.
+    :param ax: Radar axes with one spoke per metric to draw the plot on, or None to create a new figure.
     :return: Figure with the radar plot.
-    :raises ValueError: If *test* does not exist.
+    :raises ValueError: If *test* does not exist or if *ax* is not a radar axes with one spoke per metric.
     """
     _require_test(data, test)  # fail early with a helpful message if the test does not exist
+    num_spokes = len(metrics)
+    if ax is not None and getattr(ax, 'num_spokes', None) != num_spokes:
+        found = (f"a radar axes with {ax.num_spokes} spokes" if hasattr(ax, 'num_spokes')
+                 else f"an axes of type {type(ax).__name__}")
+        raise ValueError(f"ax must be a radar axes with {num_spokes} spokes, e.g., created with "
+                         f"diefpy.add_radar_subplot(fig, {num_spokes}, ...), but it is {found}.")
 
     # Obtain approaches.
     approaches = np.unique(data['approach'])
@@ -757,10 +848,15 @@ def _plot_radar(data: np.ndarray, test: str, colors: Sequence[str], metrics: Seq
     values = _normalize_by_max(np.array(rows, dtype=float))
 
     # Plot metrics using spider plot.
-    theta = radar_factory(len(metrics), frame='polygon')
-    fig = _Figure(figsize=(6, 6))
-    ax = fig.subplots(subplot_kw=dict(projection='radar'))
-    fig.subplots_adjust(top=0.85, bottom=0.05)
+    new_figure = ax is None
+    fig: Figure
+    if ax is None:
+        fig = _Figure(figsize=(6, 6))
+        ax = add_radar_subplot(fig, num_spokes)
+        fig.subplots_adjust(top=0.85, bottom=0.05)
+    else:
+        fig = _root_figure(ax)
+    theta = ax.spoke_angles  # type: ignore[attr-defined]  # attribute of the radar axes
     ax.set_ylim(0, 1)
     ticks_loc = ax.get_yticks()
     ax.yaxis.set_major_locator(mticker.FixedLocator(ticks_loc))  # type: ignore[arg-type]
@@ -778,14 +874,16 @@ def _plot_radar(data: np.ndarray, test: str, colors: Sequence[str], metrics: Seq
     for spine in ax.spines.values():
         spine.set_color("grey")
     ax.set_title(test, fontsize=16, loc="center", pad=30)
-    fig.tight_layout()
+    if new_figure:
+        fig.tight_layout()
 
     return fig
 
 
 @_renamed_parameters(allmetrics='extended_metrics', q='test')
 def plot_performance_of_approaches_with_dieft(extended_metrics: np.ndarray, test: str,
-                                              colors: Sequence[str] = DEFAULT_COLORS) -> Figure:
+                                              colors: Sequence[str] = DEFAULT_COLORS,
+                                              ax: Axes | None = None) -> Figure:
     """
     Generates a radar plot that compares **dief@t** with conventional metrics for a specific test.
 
@@ -796,8 +894,14 @@ def plot_performance_of_approaches_with_dieft(extended_metrics: np.ndarray, test
     :param extended_metrics: Structured array with all the metrics from "Experiment 1".
     :param test: ID of the selected test to plot.
     :param colors: List of colors to use for the different approaches.
+    :param ax: Axes with 5 spokes to draw the plot on, e.g., to combine several plots in one figure. Create it with
+               :func:`add_radar_subplot`. By default (None), a new figure of the usual size is created. If *ax* is
+               given, only the plot is drawn on it, and the size and the layout of its figure are not changed,
+               which is up to the caller.
     :return: Figure with the radar plot for the specified test over the provided metrics.
-    :raises ValueError: If *test* does not exist. The message lists the available tests.
+             If *ax* is given, this is the figure that contains *ax*.
+    :raises ValueError: If *test* does not exist (the message lists the available tests) or if *ax* is not a radar axes
+                        with 5 spokes.
 
     **Examples**
 
@@ -810,7 +914,7 @@ def plot_performance_of_approaches_with_dieft(extended_metrics: np.ndarray, test
     """
     # The labels are padded with spaces on purpose: they are moved such that they do not overlap with the plot.
     return _plot_radar(extended_metrics, test, colors, ('invtfft', 'invtotaltime', 'comp', 'throughput', 'dieft'),
-                       ['(TFFT)^-1', '(ET)^-1       ', 'Comp', 'T', '     dief@t'])
+                       ['(TFFT)^-1', '(ET)^-1       ', 'Comp', 'T', '     dief@t'], ax)
 
 
 @_renamed_parameters(allmetrics='extended_metrics')
@@ -915,7 +1019,8 @@ def continuous_efficiency_with_diefk(traces: np.ndarray) -> np.ndarray:
 
 @_renamed_parameters(diefkDF='continuous_efficiency', q='test')
 def plot_continuous_efficiency_with_diefk(continuous_efficiency: np.ndarray, test: str,
-                                          colors: Sequence[str] = DEFAULT_COLORS) -> Figure:
+                                          colors: Sequence[str] = DEFAULT_COLORS,
+                                          ax: Axes | None = None) -> Figure:
     """
     Generates a radar plot that compares **dief@k** at different answer completeness percentages for a specific test.
 
@@ -927,8 +1032,14 @@ def plot_continuous_efficiency_with_diefk(continuous_efficiency: np.ndarray, tes
     :param continuous_efficiency: Structured array with the results from "Experiment 2".
     :param test: ID of the selected test to plot.
     :param colors: List of colors to use for the different approaches.
+    :param ax: Axes with 4 spokes to draw the plot on, e.g., to combine several plots in one figure. Create it with
+               :func:`add_radar_subplot`. By default (None), a new figure of the usual size is created. If *ax* is
+               given, only the plot is drawn on it, and the size and the layout of its figure are not changed,
+               which is up to the caller.
     :return: Figure with the radar plot for the specified test over the provided metrics.
-    :raises ValueError: If *test* does not exist. The message lists the available tests.
+             If *ax* is given, this is the figure that contains *ax*.
+    :raises ValueError: If *test* does not exist (the message lists the available tests) or if *ax* is not a radar axes
+                        with 4 spokes.
 
     **Examples**
 
@@ -941,7 +1052,7 @@ def plot_continuous_efficiency_with_diefk(continuous_efficiency: np.ndarray, tes
     """
     # The labels are padded with spaces on purpose: they are moved such that they do not overlap with the plot.
     return _plot_radar(continuous_efficiency, test, colors, ('diefk25', 'diefk50', 'diefk75', 'diefk100'),
-                       ['k=25%', 'k=50%      ', 'k=75%', '        k=100%'])
+                       ['k=25%', 'k=50%      ', 'k=75%', '        k=100%'], ax)
 
 
 @_renamed_parameters(diefkDF='continuous_efficiency')

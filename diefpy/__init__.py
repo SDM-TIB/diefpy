@@ -1,3 +1,4 @@
+from diefpy.dief import add_radar_subplot
 from diefpy.dief import dieft
 from diefpy.dief import diefk
 from diefpy.dief import diefk2
