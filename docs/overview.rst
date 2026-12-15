@@ -16,6 +16,7 @@ Attributes
 Functions
 =========
 .. autosummary::
+    add_radar_subplot
     continuous_efficiency_with_diefk
     diefk
     diefk2
