@@ -501,7 +501,6 @@ def _as_list(result):
     return result if isinstance(result, list) else [result]
 
 
-@pytest.mark.filterwarnings("ignore:Tight layout not applied")  # narrow bar chart of the two sample tests
 @pytest.mark.parametrize('name', PLOT_FUNCTIONS)
 def test_plots_do_not_use_pyplot(name, plot_data):
     import matplotlib.pyplot as plt
@@ -518,7 +517,6 @@ def test_plots_do_not_use_pyplot(name, plot_data):
     assert other_ax.get_title() == '' and other_ax.get_xlabel() == '' and other_ax.get_ylabel() == ''
 
 
-@pytest.mark.filterwarnings("ignore:Tight layout not applied")  # narrow bar chart of the two sample tests
 @pytest.mark.parametrize('image_format,signature', [('png', b'\x89PNG'), ('pdf', b'%PDF'), ('svg', b'<?xml')])
 @pytest.mark.parametrize('name', ['answer_trace', 'execution_time', 'performance', 'continuous_efficiency'])
 def test_plots_can_be_saved(name, image_format, signature, plot_data):
@@ -527,20 +525,57 @@ def test_plots_can_be_saved(name, image_format, signature, plot_data):
     assert buffer.getvalue().startswith(signature) and len(buffer.getvalue()) > 1000
 
 
-@pytest.mark.filterwarnings("ignore:Tight layout not applied")  # narrow bar chart of the two sample tests
 def test_figure_sizes_are_fixed(plot_data, traces, metrics):
     # The sizes are chosen such that the plots align nicely in a paper. They must not change by accident.
     assert tuple(PLOT_FUNCTIONS['answer_trace'](plot_data).get_size_inches()) == (10, 6)
     assert PLOT_FUNCTIONS['answer_trace'](plot_data).dpi == 100
     assert tuple(PLOT_FUNCTIONS['performance'](plot_data).get_size_inches()) == (6, 6)
     assert tuple(PLOT_FUNCTIONS['continuous_efficiency'](plot_data).get_size_inches()) == (6, 6)
-    # The width of the bar chart depends on the number of tests.
-    for number_of_tests in (2, 25):
+    # The width of the bar chart is 0.95 inches per test, but not less than for three tests.
+    for number_of_tests in (1, 2, 3, 4, 25):
         figure = diefpy.plot_execution_time(_with_many_tests(metrics, number_of_tests))
-        assert tuple(figure.get_size_inches()) == pytest.approx((0.95 * number_of_tests, 5))
+        assert tuple(figure.get_size_inches()) == pytest.approx((0.95 * max(number_of_tests, 3), 5))
         assert figure.dpi == 100
     for figure in diefpy.plot_all_answer_traces(traces) + [PLOT_FUNCTIONS['all_performance'](plot_data)[0]]:
         assert tuple(figure.get_size_inches()) in ((10, 6), (6, 6))
+
+
+def _legend_is_inside_the_figure(figure):
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+    FigureCanvasAgg(figure).draw()
+    return figure.axes[0].get_legend().get_window_extent().x1 <= figure.bbox.x1 + 0.5
+
+
+@pytest.mark.parametrize('number_of_tests', [1, 2, 3, 4])
+def test_bar_chart_for_few_tests_has_room_for_the_legend(number_of_tests, metrics):
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')  # e.g., "Tight layout not applied"
+        figure = diefpy.plot_execution_time(_with_many_tests(metrics, number_of_tests))
+    assert _legend_is_inside_the_figure(figure)
+
+
+def _metrics_with_long_names(number_of_tests):
+    names = ['nLDE not adaptive (baseline version)', 'nLDE random (baseline version)',
+             'nLDE selective (proposed version)']
+    dtype = [('test', 'U8'), ('approach', 'U60'), ('tfft', float), ('totaltime', float), ('comp', int)]
+    return np.array([(f'Q{t + 1}', name, 0.3, 5.0 + i + t, 100)
+                     for t in range(number_of_tests) for i, name in enumerate(names)], dtype=dtype)
+
+
+def test_bar_chart_with_very_long_approach_names_needs_a_wider_figure():
+    # This is documented at plot_execution_time(): the minimum width is not enough for names of about 20 characters or
+    # more. The documented solution is a wider figure, whose axes are passed with ax.
+    metrics = _metrics_with_long_names(2)
+    with pytest.warns(UserWarning, match='Tight layout not applied'):
+        figure = diefpy.plot_execution_time(metrics)
+    assert not _legend_is_inside_the_figure(figure)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        wide_figure = Figure(figsize=(8, 5))
+        diefpy.plot_execution_time(metrics, ax=wide_figure.add_subplot())
+        wide_figure.tight_layout()
+    assert _legend_is_inside_the_figure(wide_figure)
 
 
 @pytest.mark.parametrize('name', ['all_answer_traces', 'all_performance', 'all_continuous_efficiency'])
@@ -563,7 +598,6 @@ def test_plot_all_figures_are_released_and_never_warn(name, traces, metrics):
     assert all(reference() is None for reference in references)  # nothing keeps the figures alive
 
 
-@pytest.mark.filterwarnings("ignore:Tight layout not applied")
 @pytest.mark.parametrize('name', ['answer_trace', 'execution_time', 'performance', 'continuous_efficiency'])
 def test_plots_are_displayed_as_images_in_notebooks(name, plot_data):
     # IPython displays objects with _repr_png_, which makes the figures independent of the active matplotlib backend.
@@ -573,7 +607,6 @@ def test_plots_are_displayed_as_images_in_notebooks(name, plot_data):
     assert png.startswith(b'\x89PNG') and len(png) > 1000
 
 
-@pytest.mark.filterwarnings("ignore:Tight layout not applied")
 def test_show_explains_how_to_save_or_display_the_figure(plot_data):
     figure = PLOT_FUNCTIONS['execution_time'](plot_data)
     with pytest.raises(AttributeError, match=r'not managed by pyplot.*savefig.*display\(fig\)'):
@@ -733,7 +766,6 @@ def _plot_content(ax):
             [text.get_text() for text in ax.get_xticklabels()])
 
 
-@pytest.mark.filterwarnings("ignore:Tight layout not applied")  # narrow bar chart of the two sample tests
 @pytest.mark.parametrize('name', DRAW_ON_AXES)
 def test_plots_can_be_drawn_on_a_given_axes(name, plot_data):
     draw, create_axes = DRAW_ON_AXES[name]
@@ -762,7 +794,6 @@ def test_plots_on_a_given_axes_do_not_use_pyplot(name, plot_data):
     assert plt.get_fignums() == figures_before
 
 
-@pytest.mark.filterwarnings("ignore:Tight layout not applied")  # narrow bar chart of the two sample tests
 def test_several_plots_can_be_combined_in_one_figure(plot_data):
     figure = Figure(figsize=(18, 6))
     diefpy.plot_answer_trace(plot_data['traces'], 'Q9.rq', ax=figure.add_subplot(1, 3, 1))

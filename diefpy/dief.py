@@ -499,6 +499,12 @@ def plot_execution_time(metrics: np.ndarray, colors: Sequence[str] = DEFAULT_COL
     Bar chart presenting the conventional performance measure *execution time*.
     Each test is represented as a group of bars representing the approaches.
 
+    The figure is 5 inches high and 0.95 inches wide per test, which is chosen such that the plots align nicely in a
+    paper. It is at least as wide as for three tests, because the legend is placed to the right of the plot and needs
+    this space. Very long names of the approaches, roughly 20 characters or more, need even more space. The legend is
+    then cut off and matplotlib warns that the tight layout could not be applied. In this case, create a wider
+    figure, pass its axes with the parameter *ax*, and call ``fig.tight_layout()`` (see the examples).
+
     :param metrics: Structured array with the metrics. Fields of the array: test, approach, tfft, totaltime, comp.
     :param colors: List of colors to use for the different approaches.
     :param log_scale: (optional) If log_scale is set to True, logarithmic scale for the y-axis will be used.
@@ -517,14 +523,23 @@ def plot_execution_time(metrics: np.ndarray, colors: Sequence[str] = DEFAULT_COL
         diefpy.plot_execution_time(metrics, ["#ECC30B","#D56062","#84BCDA"])
         diefpy.plot_execution_time(metrics, log_scale=True)
         diefpy.plot_execution_time(metrics, ["#ECC30B","#D56062","#84BCDA"], log_scale=True)
+
+        # very long names of the approaches need a wider figure: create it and pass its axes
+        from matplotlib.figure import Figure
+        fig = Figure(figsize=(8, 5))
+        diefpy.plot_execution_time(metrics, ax=fig.add_subplot())
+        fig.tight_layout()
+        fig.savefig("execution_time_wide.png")
     """
     # Obtain test and approaches to compare.
     approaches = np.unique(metrics['approach'])
     tests = _sorted_alphanumeric(np.unique(metrics['test']))
     color_map = _get_color_map(approaches, colors)
 
+    # The width of the figure is 0.95 inches per test, but not less than for three tests. The legend is placed right
+    # of the plot and needs that much space, which is why the figure would be too narrow for one or two tests.
     new_figure = ax is None
-    fig, ax = _figure_and_axes(ax, figsize=(0.95*len(tests), 5), dpi=100)
+    fig, ax = _figure_and_axes(ax, figsize=(0.95 * max(len(tests), 3), 5), dpi=100)
     if new_figure:
         fig.subplots_adjust(top=0.85, bottom=0.25, left=0.08)
 
