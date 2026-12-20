@@ -37,6 +37,7 @@ The *Okabe-Ito* palette was proposed by Masataka Okabe and Kei Ito :cite:p:`okab
 <https://jfly.uni-koeln.de/color/>`__) and is also recommended by Bang Wong :cite:p:`wong`
 (`Points of view: Color blindness <https://doi.org/10.1038/nmeth.1618>`__).
 The palettes are available as tuples of hex codes. The read-only mapping ``diefpy.PALETTES`` provides them by name.
+The plot functions also accept the name of a palette instead of the palette itself.
 
 Choosing a Palette
 ==================
@@ -53,7 +54,7 @@ colors are reused and diefpy logs a warning.
 Usage
 =====
 
-Pass a palette to the parameter ``colors`` of the plot functions:
+Pass a palette or the name of a palette to the parameter ``colors`` of the plot functions:
 
 .. code-block:: python
 
@@ -68,6 +69,10 @@ Pass a palette to the parameter ``colors`` of the plot functions:
     diefpy.plot_answer_trace(traces, "Q9.sparql", diefpy.TOL_BRIGHT)
 
     # the Okabe-Ito palette, selected by its name
-    diefpy.plot_answer_trace(traces, "Q9.sparql", diefpy.PALETTES["okabe_ito"])
+    diefpy.plot_answer_trace(traces, "Q9.sparql", "okabe_ito")
+
+The names are not case-sensitive, and hyphens and spaces are treated like underscores, i.e., ``"Okabe-Ito"`` works
+as well. A string that is not the name of a palette raises a :class:`ValueError` that lists the available palettes.
+A single color must therefore be passed in a list, e.g., ``["#004488"]``.
 
 You can still pass any other list of colors, e.g., ``["#DDAA33", "#BB5566", "#004488"]``.
