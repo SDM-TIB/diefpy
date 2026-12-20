@@ -4,7 +4,7 @@ The documentation is built using [Sphinx](https://www.sphinx-doc.org/en/master/)
 
 ## Prerequisites
 * make
-* Python packages listed in [../requirements-doc.txt](https://raw.githubusercontent.com/SDM-TIB/diefpy/master/requirements-doc.txt).
+* Python packages of the `doc` extra defined in [../pyproject.toml](https://raw.githubusercontent.com/SDM-TIB/diefpy/master/pyproject.toml), i.e., `python -m pip install ".[doc]"` from the repository root.
 
 ## Generating the Documentation
 You can create a new version of the documentation by running:

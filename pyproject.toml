@@ -1,0 +1,80 @@
+[build-system]
+requires = ["setuptools>=77.0.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "diefpy"
+dynamic = ["version"]
+description = "Python package for computing diefficiency metrics dief@t and dief@k."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [
+    { name = "Philipp D. Rohde", email = "philipp.rohde@tib.eu" },
+    { name = "Nikoleta Themeliotou" },
+]
+keywords = ["metrics", "benchmarking", "efficiency", "diefficiency-metrics", "dief", "python"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Framework :: Matplotlib",
+    "Programming Language :: Python",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Operating System :: OS Independent",
+    "Topic :: System :: Benchmark",
+    "Typing :: Typed",
+]
+dependencies = [
+    "matplotlib>=3.5.0",
+    "numpy>=1.22.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0.0",
+    "mypy>=1.4.1",
+]
+doc = [
+    # sphinx-multiversion does not support Sphinx 9 (Config.read() became keyword-only),
+    # so Sphinx is limited to versions below 9
+    "sphinx>=4.4.0,<9",
+    "sphinxcontrib-bibtex>=2.4.0",
+    "sphinx-rtd-theme==3.1.0",
+    "sphinx-gallery==0.19.0",
+    "pandas>=1.4.0",
+    "sphinx-multiversion>=0.2.4",
+]
+
+[project.urls]
+Homepage = "https://github.com/SDM-TIB/diefpy"
+Documentation = "https://sdm-tib.github.io/diefpy/"
+Download = "https://github.com/SDM-TIB/diefpy/releases"
+"Bug Tracker" = "https://github.com/SDM-TIB/diefpy/issues"
+
+[tool.setuptools]
+packages = ["diefpy"]
+include-package-data = true
+
+[tool.setuptools.package-data]
+diefpy = ["data/*", "py.typed"]
+
+[tool.setuptools.dynamic]
+version = { file = ["VERSION"] }
+
+[tool.pytest.ini_options]
+testpaths = ["diefpy"]
+addopts = "--doctest-modules"
+
+[tool.mypy]
+files = ["diefpy"]
+
+[[tool.mypy.overrides]]
+# matplotlib ships type hints since version 3.8; older versions are treated as untyped
+module = "matplotlib.*"
+ignore_missing_imports = true

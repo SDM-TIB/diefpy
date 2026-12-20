@@ -53,10 +53,9 @@ python -m pip install diefpy
 
 ### Development
 
-The packages needed to run the test suite and the type checker are listed in `requirements-dev.txt`:
+The packages needed to run the test suite and the type checker are available as the `dev` extra:
 ```bash
-python -m pip install -r requirements-dev.txt
-python -m pip install -e .
+python -m pip install -e ".[dev]"
 pytest
 mypy
 ```
