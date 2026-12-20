@@ -12,6 +12,10 @@ Attributes
 ==========
 .. autosummary::
     DEFAULT_COLORS
+    OKABE_ITO
+    PALETTES
+    TOL_BRIGHT
+    TOL_HIGH_CONTRAST
 
 Functions
 =========

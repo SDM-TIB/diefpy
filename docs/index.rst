@@ -8,6 +8,7 @@ Index
 
    introduction
    overview
+   colors
    diefpy
    examples/index
    references

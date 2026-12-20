@@ -83,6 +83,23 @@ To combine several plots in one figure, pass an axes to the plot functions with 
 need an axes that is created with `diefpy.add_radar_subplot`. See the example *Combining Plots in One Figure* of the
 documentation.
 
+## Colors
+The plots use colors that are safe for people with color vision deficiency.
+By default, the *high-contrast* palette of Paul Tol is used.
+Two more palettes are available through the parameter `colors` of the plot functions:
+```python
+import diefpy
+
+traces = diefpy.load_trace("https://ndownloader.figshare.com/files/9625852")
+diefpy.plot_answer_trace(traces, "Q9.sparql")                                # Tol high-contrast (3 colors, default)
+diefpy.plot_answer_trace(traces, "Q9.sparql", diefpy.TOL_BRIGHT)             # Tol bright (7 colors)
+diefpy.plot_answer_trace(traces, "Q9.sparql", diefpy.PALETTES["okabe_ito"])  # Okabe-Ito (8 colors)
+```
+The palettes are also available by name in `diefpy.PALETTES` (`tol_high_contrast`, `tol_bright`, `okabe_ito`).
+
+* Paul Tol. Colour Schemes (high-contrast and bright). SRON Technical Note SRON/EPS/TN/09-002, issue 3.2, 2021. [https://sronpersonalpages.nl/~pault/data/colourschemes.pdf](https://sronpersonalpages.nl/~pault/data/colourschemes.pdf)
+* Masataka Okabe, Kei Ito. Color Universal Design (CUD): How to make figures and presentations that are friendly to colorblind people. 2008. [https://jfly.uni-koeln.de/color/](https://jfly.uni-koeln.de/color/) (see also Bang Wong. Points of view: Color blindness. Nature Methods 8, 441, 2011. [https://doi.org/10.1038/nmeth.1618](https://doi.org/10.1038/nmeth.1618))
+
 ## Publications
 [1] Maribel Acosta, Maria-Esther Vidal, York Sure-Vetter. Diefficiency Metrics: Measuring the Continuous Efficiency of Query Processing Approaches. In Proceedings of the International Semantic Web Conference, 2017. Nominated to Best Paper Award at the Resource Track. [https://doi.org/10.1007/978-3-319-68204-4_1](https://doi.org/10.1007/978-3-319-68204-4_1)
 

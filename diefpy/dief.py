@@ -52,6 +52,9 @@ High-contrast palette of Paul Tol with three colors: yellow, red, blue.
 
 The palette is safe for people with color vision deficiency and stays distinguishable in grayscale.
 It is the default of the plot functions.
+
+Reference: P. Tol, `Colour Schemes <https://sronpersonalpages.nl/~pault/data/colourschemes.pdf>`__, SRON Technical Note
+SRON/EPS/TN/09-002, issue 3.2, 2021.
 """
 
 TOL_BRIGHT: tuple[str, ...] = ("#4477AA", "#EE6677", "#228833", "#CCBB44", "#66CCEE", "#AA3377", "#BBBBBB")
@@ -59,6 +62,9 @@ TOL_BRIGHT: tuple[str, ...] = ("#4477AA", "#EE6677", "#228833", "#CCBB44", "#66C
 Bright palette of Paul Tol with seven colors: blue, red, green, yellow, cyan, purple, grey.
 
 The palette is safe for people with color vision deficiency. Use it to compare more than three approaches.
+
+Reference: P. Tol, `Colour Schemes <https://sronpersonalpages.nl/~pault/data/colourschemes.pdf>`__, SRON Technical Note
+SRON/EPS/TN/09-002, issue 3.2, 2021.
 """
 
 OKABE_ITO: tuple[str, ...] = ("#E69F00", "#56B4E9", "#009E73", "#F0E442", "#0072B2", "#D55E00", "#CC79A7", "#000000")
@@ -68,6 +74,9 @@ black.
 
 The palette is safe for people with color vision deficiency. Use it to compare up to eight approaches.
 Black is the last color, whereas some tools use it as the first one.
+
+Reference: M. Okabe and K. Ito, `Color Universal Design (CUD) <https://jfly.uni-koeln.de/color/>`__, 2008.
+See also B. Wong, `Points of view: Color blindness <https://doi.org/10.1038/nmeth.1618>`__, Nature Methods 8, 441 (2011).
 """
 
 PALETTES: Mapping[str, tuple[str, ...]] = MappingProxyType({
@@ -86,7 +95,8 @@ DEFAULT_COLORS = TOL_HIGH_CONTRAST
 """
 Default colors for printing plots: yellow, red, blue.
 
-The colors are the high-contrast palette of Paul Tol (:data:`TOL_HIGH_CONTRAST`).
+The colors are the high-contrast palette of Paul Tol (:data:`TOL_HIGH_CONTRAST`). See :data:`PALETTES` for
+more color-blind safe palettes.
 """
 
 logger = logging.getLogger(__name__)
@@ -432,7 +442,7 @@ def plot_answer_trace(traces: np.ndarray, test: str, colors: Sequence[str] = DEF
 
     :param traces: Structured array with the answer trace. Fields of the array: test, approach, answer, time.
     :param test: Specifies the specific test to analyze from the answer trace.
-    :param colors: List of colors to use for the different approaches.
+    :param colors: List of colors to use for the different approaches. See :data:`PALETTES` for color-blind safe palettes.
     :param ax: Axes to draw the plot on, e.g., to combine several plots in one figure. By default (None), a new
                figure of the usual size is created. If *ax* is given, only the plot is drawn on it, and the size and
                the layout of its figure are not changed, which is up to the caller.
@@ -483,7 +493,7 @@ def plot_all_answer_traces(traces: np.ndarray, colors: Sequence[str] = DEFAULT_C
     approaches for that specific test.
 
     :param traces: Structured array with the answer trace. Fields of the array: test, approach, answer, time.
-    :param colors: List of colors to use for the different approaches.
+    :param colors: List of colors to use for the different approaches. See :data:`PALETTES` for color-blind safe palettes.
     :return: List of figures (one per test) with the plots of the answer traces of each approach.
 
     **Examples**
@@ -547,7 +557,7 @@ def plot_execution_time(metrics: np.ndarray, colors: Sequence[str] = DEFAULT_COL
     figure, pass its axes with the parameter *ax*, and call ``fig.tight_layout()`` (see the examples).
 
     :param metrics: Structured array with the metrics. Fields of the array: test, approach, tfft, totaltime, comp.
-    :param colors: List of colors to use for the different approaches.
+    :param colors: List of colors to use for the different approaches. See :data:`PALETTES` for color-blind safe palettes.
     :param log_scale: (optional) If log_scale is set to True, logarithmic scale for the y-axis will be used.
     :param ax: Axes to draw the plot on, e.g., to combine several plots in one figure. By default (None), a new
                figure of the usual size is created. If *ax* is given, only the plot is drawn on it, and the size and
@@ -868,7 +878,7 @@ def _plot_radar(data: np.ndarray, test: str, colors: Sequence[str], metrics: Seq
 
     :param data: Structured array with the fields test, approach, and the given metrics.
     :param test: Specifies the specific test to analyze.
-    :param colors: Colors of the approaches.
+    :param colors: Colors of the approaches. See :data:`PALETTES` for color-blind safe palettes.
     :param metrics: Fields of *data* that are shown, one per spoke of the radar plot.
     :param spoke_labels: Labels of the spokes in the order of *metrics*. The labels may be padded with spaces
                          on purpose, which moves them such that they do not overlap with the plot.
@@ -949,7 +959,7 @@ def plot_performance_of_approaches_with_dieft(extended_metrics: np.ndarray, test
 
     :param extended_metrics: Structured array with all the metrics from "Experiment 1".
     :param test: ID of the selected test to plot.
-    :param colors: List of colors to use for the different approaches.
+    :param colors: List of colors to use for the different approaches. See :data:`PALETTES` for color-blind safe palettes.
     :param ax: Axes with 5 spokes to draw the plot on, e.g., to combine several plots in one figure. Create it with
                :func:`add_radar_subplot`. By default (None), a new figure of the usual size is created. If *ax* is
                given, only the plot is drawn on it, and the size and the layout of its figure are not changed,
@@ -984,7 +994,7 @@ def plot_all_performance_of_approaches_with_dieft(extended_metrics: np.ndarray,
     (*total execution time*, *time for the first tuple*, *throughput*, and *completeness*) and the metric **dief@t**.
 
     :param extended_metrics: Structured array with all the metrics from "Experiment 1".
-    :param colors: List of colors to use for the different approaches.
+    :param colors: List of colors to use for the different approaches. See :data:`PALETTES` for color-blind safe palettes.
     :return: List of figures (one per test) with the radar plots over the provided metrics.
 
     **Examples**
@@ -1087,7 +1097,7 @@ def plot_continuous_efficiency_with_diefk(continuous_efficiency: np.ndarray, tes
 
     :param continuous_efficiency: Structured array with the results from "Experiment 2".
     :param test: ID of the selected test to plot.
-    :param colors: List of colors to use for the different approaches.
+    :param colors: List of colors to use for the different approaches. See :data:`PALETTES` for color-blind safe palettes.
     :param ax: Axes with 4 spokes to draw the plot on, e.g., to combine several plots in one figure. Create it with
                :func:`add_radar_subplot`. By default (None), a new figure of the usual size is created. If *ax* is
                given, only the plot is drawn on it, and the size and the layout of its figure are not changed,
@@ -1123,7 +1133,7 @@ def plot_all_continuous_efficiency_with_diefk(continuous_efficiency: np.ndarray,
     the first 25%, 50%, 75%, and 100% of the answers.
 
     :param continuous_efficiency: Structured array with the results from "Experiment 2".
-    :param colors: List of colors to use for the different approaches.
+    :param colors: List of colors to use for the different approaches. See :data:`PALETTES` for color-blind safe palettes.
     :return: List of figures (one per test) with the radar plots over the provided metrics.
 
     **Examples**
