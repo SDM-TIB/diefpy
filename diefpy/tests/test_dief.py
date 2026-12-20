@@ -5,6 +5,7 @@ import inspect
 import io
 import json
 import pathlib
+import re
 import sys
 import threading
 import warnings
@@ -17,6 +18,7 @@ from matplotlib.colors import to_hex
 from matplotlib.figure import Figure
 from matplotlib.patches import Rectangle
 
+import diefpy as package
 import diefpy.dief as diefpy
 
 
@@ -277,6 +279,50 @@ def test_plot_performance_of_approaches_with_dieft(test, actual_performance_metr
     # Each metric is normalized by its maximum over all approaches.
     assert values[:, :-1].max(axis=0) == pytest.approx(1.0)
     assert values.min() >= 0.0
+
+
+EXPECTED_PALETTES = {
+    'tol_high_contrast': ('#DDAA33', '#BB5566', '#004488'),
+    'tol_bright': ('#4477AA', '#EE6677', '#228833', '#CCBB44', '#66CCEE', '#AA3377', '#BBBBBB'),
+    'okabe_ito': ('#E69F00', '#56B4E9', '#009E73', '#F0E442', '#0072B2', '#D55E00', '#CC79A7', '#000000'),
+}
+
+
+def test_palettes_are_the_expected_ones():
+    assert dict(diefpy.PALETTES) == EXPECTED_PALETTES
+    assert diefpy.TOL_HIGH_CONTRAST == EXPECTED_PALETTES['tol_high_contrast']
+    assert diefpy.TOL_BRIGHT == EXPECTED_PALETTES['tol_bright']
+    assert diefpy.OKABE_ITO == EXPECTED_PALETTES['okabe_ito']
+
+
+@pytest.mark.parametrize('name', EXPECTED_PALETTES)
+def test_palettes_consist_of_distinct_colors(name):
+    palette = diefpy.PALETTES[name]
+    assert all(re.fullmatch(r'#[0-9A-F]{6}', color) for color in palette)
+    assert len(set(palette)) == len(palette)
+
+
+def test_default_colors_are_the_high_contrast_palette_of_tol():
+    assert diefpy.DEFAULT_COLORS == diefpy.TOL_HIGH_CONTRAST == ('#DDAA33', '#BB5566', '#004488')
+
+
+def test_palettes_cannot_be_modified():
+    with pytest.raises(TypeError):
+        diefpy.PALETTES['custom'] = ('#000000',)  # type: ignore[index]
+    assert isinstance(diefpy.TOL_BRIGHT, tuple)
+
+
+@pytest.mark.parametrize('name', ['DEFAULT_COLORS', 'TOL_HIGH_CONTRAST', 'TOL_BRIGHT', 'OKABE_ITO', 'PALETTES'])
+def test_palettes_are_available_in_the_package(name):
+    assert getattr(package, name) is getattr(diefpy, name)
+
+
+@pytest.mark.parametrize('name', EXPECTED_PALETTES)
+def test_plots_use_the_given_palette(name, actual_performance_metrics):
+    palette = diefpy.PALETTES[name]
+    fig = diefpy.plot_performance_of_approaches_with_dieft(actual_performance_metrics, 'Q9.rq', palette)
+    approaches = _approaches(actual_performance_metrics, 'Q9.rq')
+    assert [to_hex(line.get_color()) for line in fig.axes[0].lines] == [to_hex(c) for c in palette[:len(approaches)]]
 
 
 @pytest.mark.parametrize('test', ['Q9.rq', 'Q14.rq'])

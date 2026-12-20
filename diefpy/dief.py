@@ -27,8 +27,9 @@ import io
 import math
 import re
 import warnings
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from itertools import cycle
+from types import MappingProxyType
 from typing import Any, Callable, ParamSpec, TypeVar, cast
 
 import matplotlib.lines as mlines
@@ -45,11 +46,47 @@ try:
 except ImportError:  # NumPy < 2.0
     from numpy import trapz as _trapezoid  # type: ignore[attr-defined,no-redef,unused-ignore]
 
-DEFAULT_COLORS = ("#DDAA33", "#BB5566", "#004488")
+TOL_HIGH_CONTRAST: tuple[str, ...] = ("#DDAA33", "#BB5566", "#004488")
+"""
+High-contrast palette of Paul Tol with three colors: yellow, red, blue.
+
+The palette is safe for people with color vision deficiency and stays distinguishable in grayscale.
+It is the default of the plot functions.
+"""
+
+TOL_BRIGHT: tuple[str, ...] = ("#4477AA", "#EE6677", "#228833", "#CCBB44", "#66CCEE", "#AA3377", "#BBBBBB")
+"""
+Bright palette of Paul Tol with seven colors: blue, red, green, yellow, cyan, purple, grey.
+
+The palette is safe for people with color vision deficiency. Use it to compare more than three approaches.
+"""
+
+OKABE_ITO: tuple[str, ...] = ("#E69F00", "#56B4E9", "#009E73", "#F0E442", "#0072B2", "#D55E00", "#CC79A7", "#000000")
+"""
+Palette of Okabe and Ito with eight colors: orange, sky blue, bluish green, yellow, blue, vermillion, reddish purple,
+black.
+
+The palette is safe for people with color vision deficiency. Use it to compare up to eight approaches.
+Black is the last color, whereas some tools use it as the first one.
+"""
+
+PALETTES: Mapping[str, tuple[str, ...]] = MappingProxyType({
+    'tol_high_contrast': TOL_HIGH_CONTRAST,
+    'tol_bright': TOL_BRIGHT,
+    'okabe_ito': OKABE_ITO,
+})
+"""
+The color-blind safe palettes by name: ``tol_high_contrast``, ``tol_bright``, and ``okabe_ito``.
+
+The mapping is read-only. Pass one of the palettes to the parameter ``colors`` of the plot functions, e.g.,
+``diefpy.plot_answer_trace(traces, "Q9.sparql", diefpy.PALETTES["okabe_ito"])``.
+"""
+
+DEFAULT_COLORS = TOL_HIGH_CONTRAST
 """
 Default colors for printing plots: yellow, red, blue.
 
-The colors are the *high-contrast* palette of Paul Tol, which is safe for people with color vision deficiency.
+The colors are the high-contrast palette of Paul Tol (:data:`TOL_HIGH_CONTRAST`).
 """
 
 logger = logging.getLogger(__name__)
