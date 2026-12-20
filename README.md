@@ -93,9 +93,10 @@ import diefpy
 traces = diefpy.load_trace("https://ndownloader.figshare.com/files/9625852")
 diefpy.plot_answer_trace(traces, "Q9.sparql")                                # Tol high-contrast (3 colors, default)
 diefpy.plot_answer_trace(traces, "Q9.sparql", diefpy.TOL_BRIGHT)             # Tol bright (7 colors)
-diefpy.plot_answer_trace(traces, "Q9.sparql", diefpy.PALETTES["okabe_ito"])  # Okabe-Ito (8 colors)
+diefpy.plot_answer_trace(traces, "Q9.sparql", "okabe_ito")                   # Okabe-Ito (8 colors), selected by name
 ```
-The palettes are also available by name in `diefpy.PALETTES` (`tol_high_contrast`, `tol_bright`, `okabe_ito`).
+The names of the palettes are `tol_high_contrast`, `tol_bright`, and `okabe_ito`. The palettes are also available
+as tuples and in the mapping `diefpy.PALETTES`.
 
 * Paul Tol. Colour Schemes (high-contrast and bright). SRON Technical Note SRON/EPS/TN/09-002, issue 3.2, 2021. [https://sronpersonalpages.nl/~pault/data/colourschemes.pdf](https://sronpersonalpages.nl/~pault/data/colourschemes.pdf)
 * Masataka Okabe, Kei Ito. Color Universal Design (CUD): How to make figures and presentations that are friendly to colorblind people. 2008. [https://jfly.uni-koeln.de/color/](https://jfly.uni-koeln.de/color/) (see also Bang Wong. Points of view: Color blindness. Nature Methods 8, 441, 2011. [https://doi.org/10.1038/nmeth.1618](https://doi.org/10.1038/nmeth.1618))

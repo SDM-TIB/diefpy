@@ -87,8 +87,8 @@ PALETTES: Mapping[str, tuple[str, ...]] = MappingProxyType({
 """
 The color-blind safe palettes by name: ``tol_high_contrast``, ``tol_bright``, and ``okabe_ito``.
 
-The mapping is read-only. Pass one of the palettes to the parameter ``colors`` of the plot functions, e.g.,
-``diefpy.plot_answer_trace(traces, "Q9.sparql", diefpy.PALETTES["okabe_ito"])``.
+The mapping is read-only. Pass a palette or its name to the parameter ``colors`` of the plot functions, e.g.,
+``diefpy.plot_answer_trace(traces, "Q9.sparql", "okabe_ito")``.
 """
 
 DEFAULT_COLORS = TOL_HIGH_CONTRAST
@@ -102,12 +102,36 @@ more color-blind safe palettes.
 logger = logging.getLogger(__name__)
 
 
-def _get_color_map(approaches: np.ndarray, colors: Sequence[str] = DEFAULT_COLORS):
+ColorSpec = str | Sequence[str]
+"""Colors of the approaches: a list of colors or the name of a palette of :data:`PALETTES`."""
+
+
+def _resolve_colors(colors: ColorSpec) -> Sequence[str]:
+    """
+    Turns the colors of a plot function into a sequence of colors.
+
+    :param colors: A sequence of colors or the name of a palette of :data:`PALETTES`. The name is not case-sensitive,
+                   and hyphens and spaces are treated like underscores, e.g., ``"Okabe-Ito"``.
+    :return: The sequence of colors.
+    :raises ValueError: If *colors* is a string that is not the name of a palette. The message lists the palettes.
+    """
+    if not isinstance(colors, str):
+        return colors
+    name = colors.strip().lower().replace('-', '_').replace(' ', '_')
+    if name not in PALETTES:
+        raise ValueError(f"Unknown palette '{colors}'. Available palettes: {', '.join(PALETTES)}. "
+                         f"To use a single color, pass it in a list, e.g., ['{colors}'].")
+    return PALETTES[name]
+
+
+def _get_color_map(approaches: np.ndarray, colors: ColorSpec = DEFAULT_COLORS):
+    colors = _resolve_colors(colors)
     if len(approaches) > len(colors):
         logger.warning(f"More approaches ({len(approaches)}) than colors ({len(colors)}). Colors will be reused.")
         return dict(zip(approaches, cycle(colors)))
     else:
         return dict(zip(approaches, colors))
+
 
 def _require_test(data: np.ndarray, test: str) -> np.ndarray:
     """
@@ -431,7 +455,7 @@ class _Figure(Figure):
 
 
 @_renamed_parameters(inputtrace='traces', inputtest='test')
-def plot_answer_trace(traces: np.ndarray, test: str, colors: Sequence[str] = DEFAULT_COLORS,
+def plot_answer_trace(traces: np.ndarray, test: str, colors: ColorSpec = DEFAULT_COLORS,
                       ax: Axes | None = None) -> Figure:
     """
     Plots the answer trace of a given test for all approaches.
@@ -442,7 +466,8 @@ def plot_answer_trace(traces: np.ndarray, test: str, colors: Sequence[str] = DEF
 
     :param traces: Structured array with the answer trace. Fields of the array: test, approach, answer, time.
     :param test: Specifies the specific test to analyze from the answer trace.
-    :param colors: List of colors to use for the different approaches. See :data:`PALETTES` for color-blind safe palettes.
+    :param colors: List of colors to use for the different approaches or the name of a palette of :data:`PALETTES`,
+        e.g., ``"okabe_ito"``.
     :param ax: Axes to draw the plot on, e.g., to combine several plots in one figure. By default (None), a new
                figure of the usual size is created. If *ax* is given, only the plot is drawn on it, and the size and
                the layout of its figure are not changed, which is up to the caller.
@@ -484,7 +509,7 @@ def plot_answer_trace(traces: np.ndarray, test: str, colors: Sequence[str] = DEF
 
 
 @_renamed_parameters(inputtrace='traces')
-def plot_all_answer_traces(traces: np.ndarray, colors: Sequence[str] = DEFAULT_COLORS) -> list[Figure]:
+def plot_all_answer_traces(traces: np.ndarray, colors: ColorSpec = DEFAULT_COLORS) -> list[Figure]:
     """
     Plots the answer traces of all tests; one plot per test.
 
@@ -493,7 +518,8 @@ def plot_all_answer_traces(traces: np.ndarray, colors: Sequence[str] = DEFAULT_C
     approaches for that specific test.
 
     :param traces: Structured array with the answer trace. Fields of the array: test, approach, answer, time.
-    :param colors: List of colors to use for the different approaches. See :data:`PALETTES` for color-blind safe palettes.
+    :param colors: List of colors to use for the different approaches or the name of a palette of :data:`PALETTES`,
+        e.g., ``"okabe_ito"``.
     :return: List of figures (one per test) with the plots of the answer traces of each approach.
 
     **Examples**
@@ -542,7 +568,7 @@ def _sorted_alphanumeric(list_):
     return sorted(list_, key=alphanumeric_key)
 
 
-def plot_execution_time(metrics: np.ndarray, colors: Sequence[str] = DEFAULT_COLORS, log_scale: bool = False,
+def plot_execution_time(metrics: np.ndarray, colors: ColorSpec = DEFAULT_COLORS, log_scale: bool = False,
                         ax: Axes | None = None) -> Figure:
     """
     Creates a bar chart with the overall *execution time* for all the tests and approaches in the metrics data.
@@ -557,7 +583,8 @@ def plot_execution_time(metrics: np.ndarray, colors: Sequence[str] = DEFAULT_COL
     figure, pass its axes with the parameter *ax*, and call ``fig.tight_layout()`` (see the examples).
 
     :param metrics: Structured array with the metrics. Fields of the array: test, approach, tfft, totaltime, comp.
-    :param colors: List of colors to use for the different approaches. See :data:`PALETTES` for color-blind safe palettes.
+    :param colors: List of colors to use for the different approaches or the name of a palette of :data:`PALETTES`,
+        e.g., ``"okabe_ito"``.
     :param log_scale: (optional) If log_scale is set to True, logarithmic scale for the y-axis will be used.
     :param ax: Axes to draw the plot on, e.g., to combine several plots in one figure. By default (None), a new
                figure of the usual size is created. If *ax* is given, only the plot is drawn on it, and the size and
@@ -869,7 +896,7 @@ def add_radar_subplot(fig: Figure | SubFigure, num_spokes: int, *args: Any, **kw
     return fig.add_subplot(*args, projection='radar', **kwargs)
 
 
-def _plot_radar(data: np.ndarray, test: str, colors: Sequence[str], metrics: Sequence[str],
+def _plot_radar(data: np.ndarray, test: str, colors: ColorSpec, metrics: Sequence[str],
                 spoke_labels: Sequence[str], ax: Axes | None = None) -> Figure:
     """
     Creates the radar plot of the given metrics of all approaches for a test.
@@ -878,7 +905,8 @@ def _plot_radar(data: np.ndarray, test: str, colors: Sequence[str], metrics: Seq
 
     :param data: Structured array with the fields test, approach, and the given metrics.
     :param test: Specifies the specific test to analyze.
-    :param colors: Colors of the approaches. See :data:`PALETTES` for color-blind safe palettes.
+    :param colors: List of colors of the approaches or the name of a palette of :data:`PALETTES`,
+        e.g., ``"okabe_ito"``.
     :param metrics: Fields of *data* that are shown, one per spoke of the radar plot.
     :param spoke_labels: Labels of the spokes in the order of *metrics*. The labels may be padded with spaces
                          on purpose, which moves them such that they do not overlap with the plot.
@@ -948,7 +976,7 @@ def _plot_radar(data: np.ndarray, test: str, colors: Sequence[str], metrics: Seq
 
 @_renamed_parameters(allmetrics='extended_metrics', q='test')
 def plot_performance_of_approaches_with_dieft(extended_metrics: np.ndarray, test: str,
-                                              colors: Sequence[str] = DEFAULT_COLORS,
+                                              colors: ColorSpec = DEFAULT_COLORS,
                                               ax: Axes | None = None) -> Figure:
     """
     Generates a radar plot that compares **dief@t** with conventional metrics for a specific test.
@@ -959,7 +987,8 @@ def plot_performance_of_approaches_with_dieft(extended_metrics: np.ndarray, test
 
     :param extended_metrics: Structured array with all the metrics from "Experiment 1".
     :param test: ID of the selected test to plot.
-    :param colors: List of colors to use for the different approaches. See :data:`PALETTES` for color-blind safe palettes.
+    :param colors: List of colors to use for the different approaches or the name of a palette of :data:`PALETTES`,
+        e.g., ``"okabe_ito"``.
     :param ax: Axes with 5 spokes to draw the plot on, e.g., to combine several plots in one figure. Create it with
                :func:`add_radar_subplot`. By default (None), a new figure of the usual size is created. If *ax* is
                given, only the plot is drawn on it, and the size and the layout of its figure are not changed,
@@ -985,7 +1014,7 @@ def plot_performance_of_approaches_with_dieft(extended_metrics: np.ndarray, test
 
 @_renamed_parameters(allmetrics='extended_metrics')
 def plot_all_performance_of_approaches_with_dieft(extended_metrics: np.ndarray,
-                                                  colors: Sequence[str] = DEFAULT_COLORS) -> list[Figure]:
+                                                  colors: ColorSpec = DEFAULT_COLORS) -> list[Figure]:
     """
     Generates radar plots that compare dief@t with conventional metrics; one plot per test.
 
@@ -994,7 +1023,8 @@ def plot_all_performance_of_approaches_with_dieft(extended_metrics: np.ndarray,
     (*total execution time*, *time for the first tuple*, *throughput*, and *completeness*) and the metric **dief@t**.
 
     :param extended_metrics: Structured array with all the metrics from "Experiment 1".
-    :param colors: List of colors to use for the different approaches. See :data:`PALETTES` for color-blind safe palettes.
+    :param colors: List of colors to use for the different approaches or the name of a palette of :data:`PALETTES`,
+        e.g., ``"okabe_ito"``.
     :return: List of figures (one per test) with the radar plots over the provided metrics.
 
     **Examples**
@@ -1085,7 +1115,7 @@ def continuous_efficiency_with_diefk(traces: np.ndarray) -> np.ndarray:
 
 @_renamed_parameters(diefkDF='continuous_efficiency', q='test')
 def plot_continuous_efficiency_with_diefk(continuous_efficiency: np.ndarray, test: str,
-                                          colors: Sequence[str] = DEFAULT_COLORS,
+                                          colors: ColorSpec = DEFAULT_COLORS,
                                           ax: Axes | None = None) -> Figure:
     """
     Generates a radar plot that compares **dief@k** at different answer completeness percentages for a specific test.
@@ -1097,7 +1127,8 @@ def plot_continuous_efficiency_with_diefk(continuous_efficiency: np.ndarray, tes
 
     :param continuous_efficiency: Structured array with the results from "Experiment 2".
     :param test: ID of the selected test to plot.
-    :param colors: List of colors to use for the different approaches. See :data:`PALETTES` for color-blind safe palettes.
+    :param colors: List of colors to use for the different approaches or the name of a palette of :data:`PALETTES`,
+        e.g., ``"okabe_ito"``.
     :param ax: Axes with 4 spokes to draw the plot on, e.g., to combine several plots in one figure. Create it with
                :func:`add_radar_subplot`. By default (None), a new figure of the usual size is created. If *ax* is
                given, only the plot is drawn on it, and the size and the layout of its figure are not changed,
@@ -1123,7 +1154,7 @@ def plot_continuous_efficiency_with_diefk(continuous_efficiency: np.ndarray, tes
 
 @_renamed_parameters(diefkDF='continuous_efficiency')
 def plot_all_continuous_efficiency_with_diefk(continuous_efficiency: np.ndarray,
-                                              colors: Sequence[str] = DEFAULT_COLORS) -> list[Figure]:
+                                              colors: ColorSpec = DEFAULT_COLORS) -> list[Figure]:
     """
     Generates radar plots that compare **dief@k** at different answer completeness percentages; one per test.
 
@@ -1133,7 +1164,8 @@ def plot_all_continuous_efficiency_with_diefk(continuous_efficiency: np.ndarray,
     the first 25%, 50%, 75%, and 100% of the answers.
 
     :param continuous_efficiency: Structured array with the results from "Experiment 2".
-    :param colors: List of colors to use for the different approaches. See :data:`PALETTES` for color-blind safe palettes.
+    :param colors: List of colors to use for the different approaches or the name of a palette of :data:`PALETTES`,
+        e.g., ``"okabe_ito"``.
     :return: List of figures (one per test) with the radar plots over the provided metrics.
 
     **Examples**

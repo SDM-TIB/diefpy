@@ -325,6 +325,53 @@ def test_plots_use_the_given_palette(name, actual_performance_metrics):
     assert [to_hex(line.get_color()) for line in fig.axes[0].lines] == [to_hex(c) for c in palette[:len(approaches)]]
 
 
+# The plot functions with the colors as their last argument.
+PLOTS_WITH_COLORS = {
+    'answer_trace': lambda d, colors: diefpy.plot_answer_trace(d['traces'], 'Q9.rq', colors),
+    'execution_time': lambda d, colors: diefpy.plot_execution_time(d['metrics'], colors),
+    'performance': lambda d, colors: diefpy.plot_performance_of_approaches_with_dieft(d['performance'], 'Q9.rq', colors),
+    'continuous_efficiency': lambda d, colors: diefpy.plot_continuous_efficiency_with_diefk(d['efficiency'], 'Q9.rq', colors),
+    'all_answer_traces': lambda d, colors: diefpy.plot_all_answer_traces(d['traces'], colors)[0],
+    'all_performance': lambda d, colors: diefpy.plot_all_performance_of_approaches_with_dieft(d['performance'], colors)[0],
+    'all_continuous_efficiency': lambda d, colors: diefpy.plot_all_continuous_efficiency_with_diefk(d['efficiency'], colors)[0],
+}
+
+
+def _used_colors(fig):
+    """The colors of the lines, patches, and collections of the first axes of the figure."""
+    ax = fig.axes[0]
+    return ([to_hex(line.get_color()) for line in ax.lines]
+            + [to_hex(patch.get_facecolor()) for patch in ax.patches]
+            + [to_hex(collection.get_facecolor()[0]) for collection in ax.collections if len(collection.get_facecolor())])
+
+
+@pytest.mark.parametrize('plot', PLOTS_WITH_COLORS)
+@pytest.mark.parametrize('name', EXPECTED_PALETTES)
+def test_plots_accept_the_name_of_a_palette(plot, name, plot_data):
+    by_name = _used_colors(PLOTS_WITH_COLORS[plot](plot_data, name))
+    by_colors = _used_colors(PLOTS_WITH_COLORS[plot](plot_data, diefpy.PALETTES[name]))
+    assert by_name and by_name == by_colors
+    assert set(by_name) <= {to_hex(color) for color in diefpy.PALETTES[name]}
+
+
+@pytest.mark.parametrize('name', ['okabe_ito', 'Okabe_Ito', 'OKABE-ITO', 'okabe ito', '  okabe-ito  '])
+def test_names_of_palettes_are_not_case_sensitive_and_accept_hyphens_and_spaces(name):
+    assert diefpy._resolve_colors(name) == diefpy.OKABE_ITO
+
+
+def test_colors_that_are_not_a_name_are_returned_unchanged():
+    colors = ['#112233', 'red']
+    assert diefpy._resolve_colors(colors) is colors
+    assert diefpy._resolve_colors(diefpy.TOL_BRIGHT) is diefpy.TOL_BRIGHT
+
+
+@pytest.mark.parametrize('plot', PLOTS_WITH_COLORS)
+@pytest.mark.parametrize('name', ['viridis', 'red', '#DDAA33', ''])
+def test_unknown_palette_names_are_rejected_with_the_available_palettes(plot, name, plot_data):
+    with pytest.raises(ValueError, match=rf"Unknown palette '{name}'.*tol_high_contrast, tol_bright, okabe_ito"):
+        PLOTS_WITH_COLORS[plot](plot_data, name)
+
+
 @pytest.mark.parametrize('test', ['Q9.rq', 'Q14.rq'])
 def test_plot_continuous_efficiency_with_diefk(test, actual_continuous_efficiency):
     fig = diefpy.plot_continuous_efficiency_with_diefk(actual_continuous_efficiency, test)
