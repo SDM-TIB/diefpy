@@ -14,7 +14,7 @@ from matplotlib.figure import Figure
 
 import diefpy
 
-COLORS = ["#ECC30B", "#D56062", "#84BCDA"]
+COLORS = ["#DDAA33", "#BB5566", "#004488"]
 
 # Load the answer trace file with the query traces and the file with the other metrics from FigShare.
 traces = diefpy.load_trace("https://ndownloader.figshare.com/files/9625852")

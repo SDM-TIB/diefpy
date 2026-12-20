@@ -8,7 +8,7 @@ With the ``diefpy`` package, it is possible to generate these plots from the met
 
 import diefpy
 
-COLORS = ["#ECC30B", "#D56062", "#84BCDA"]
+COLORS = ["#DDAA33", "#BB5566", "#004488"]
 
 # Load the result of the other metrics (execution time, etc.) from FigShare.
 metrics = diefpy.load_metrics("https://ndownloader.figshare.com/files/9660316")

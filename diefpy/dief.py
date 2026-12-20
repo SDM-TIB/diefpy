@@ -45,8 +45,12 @@ try:
 except ImportError:  # NumPy < 2.0
     from numpy import trapz as _trapezoid  # type: ignore[attr-defined,no-redef,unused-ignore]
 
-DEFAULT_COLORS = ("#ECC30B", "#D56062", "#84BCDA")
-"""Default colors for printing plots: yellow, red, blue"""
+DEFAULT_COLORS = ("#DDAA33", "#BB5566", "#004488")
+"""
+Default colors for printing plots: yellow, red, blue.
+
+The colors are the *high-contrast* palette of Paul Tol, which is safe for people with color vision deficiency.
+"""
 
 logger = logging.getLogger(__name__)
 
@@ -405,7 +409,7 @@ def plot_answer_trace(traces: np.ndarray, test: str, colors: Sequence[str] = DEF
 
         fig = diefpy.plot_answer_trace(traces, "Q9.sparql")
         fig.savefig("answer_trace_Q9.png")
-        diefpy.plot_answer_trace(traces, "Q9.sparql", ["#ECC30B","#D56062","#84BCDA"])
+        diefpy.plot_answer_trace(traces, "Q9.sparql", ["#DDAA33","#BB5566","#004488"])
     """
     # Obtain test and approaches to compare.
     results = _require_test(traces, test)
@@ -450,7 +454,7 @@ def plot_all_answer_traces(traces: np.ndarray, colors: Sequence[str] = DEFAULT_C
     .. code-block:: python
 
         diefpy.plot_all_answer_traces(traces)
-        diefpy.plot_all_answer_traces(traces, ["#ECC30B","#D56062","#84BCDA"])
+        diefpy.plot_all_answer_traces(traces, ["#DDAA33","#BB5566","#004488"])
 
         # save one image per test
         for i, fig in enumerate(diefpy.plot_all_answer_traces(traces)):
@@ -520,9 +524,9 @@ def plot_execution_time(metrics: np.ndarray, colors: Sequence[str] = DEFAULT_COL
 
         fig = diefpy.plot_execution_time(metrics)
         fig.savefig("execution_time.png")
-        diefpy.plot_execution_time(metrics, ["#ECC30B","#D56062","#84BCDA"])
+        diefpy.plot_execution_time(metrics, ["#DDAA33","#BB5566","#004488"])
         diefpy.plot_execution_time(metrics, log_scale=True)
-        diefpy.plot_execution_time(metrics, ["#ECC30B","#D56062","#84BCDA"], log_scale=True)
+        diefpy.plot_execution_time(metrics, ["#DDAA33","#BB5566","#004488"], log_scale=True)
 
         # very long names of the approaches need a wider figure: create it and pass its axes
         from matplotlib.figure import Figure
@@ -925,7 +929,7 @@ def plot_performance_of_approaches_with_dieft(extended_metrics: np.ndarray, test
         extended_metrics = diefpy.performance_of_approaches_with_dieft(traces, metrics)
         fig = diefpy.plot_performance_of_approaches_with_dieft(extended_metrics, "Q9.sparql")
         fig.savefig("dieft_radar_Q9.png")
-        diefpy.plot_performance_of_approaches_with_dieft(extended_metrics, "Q9.sparql", ["#ECC30B","#D56062","#84BCDA"])
+        diefpy.plot_performance_of_approaches_with_dieft(extended_metrics, "Q9.sparql", ["#DDAA33","#BB5566","#004488"])
     """
     # The labels are padded with spaces on purpose: they are moved such that they do not overlap with the plot.
     return _plot_radar(extended_metrics, test, colors, ('invtfft', 'invtotaltime', 'comp', 'throughput', 'dieft'),
@@ -952,7 +956,7 @@ def plot_all_performance_of_approaches_with_dieft(extended_metrics: np.ndarray,
 
         extended_metrics = diefpy.performance_of_approaches_with_dieft(traces, metrics)
         diefpy.plot_all_performance_of_approaches_with_dieft(extended_metrics)
-        diefpy.plot_all_performance_of_approaches_with_dieft(extended_metrics, ["#ECC30B","#D56062","#84BCDA"])
+        diefpy.plot_all_performance_of_approaches_with_dieft(extended_metrics, ["#DDAA33","#BB5566","#004488"])
 
         # save one image per test
         for i, fig in enumerate(diefpy.plot_all_performance_of_approaches_with_dieft(extended_metrics)):
@@ -1063,7 +1067,7 @@ def plot_continuous_efficiency_with_diefk(continuous_efficiency: np.ndarray, tes
         continuous_efficiency = diefpy.continuous_efficiency_with_diefk(traces)
         fig = diefpy.plot_continuous_efficiency_with_diefk(continuous_efficiency, "Q9.sparql")
         fig.savefig("diefk_radar_Q9.png")
-        diefpy.plot_continuous_efficiency_with_diefk(continuous_efficiency, "Q9.sparql", ["#ECC30B","#D56062","#84BCDA"])
+        diefpy.plot_continuous_efficiency_with_diefk(continuous_efficiency, "Q9.sparql", ["#DDAA33","#BB5566","#004488"])
     """
     # The labels are padded with spaces on purpose: they are moved such that they do not overlap with the plot.
     return _plot_radar(continuous_efficiency, test, colors, ('diefk25', 'diefk50', 'diefk75', 'diefk100'),
@@ -1091,7 +1095,7 @@ def plot_all_continuous_efficiency_with_diefk(continuous_efficiency: np.ndarray,
 
         continuous_efficiency = diefpy.continuous_efficiency_with_diefk(traces)
         diefpy.plot_all_continuous_efficiency_with_diefk(continuous_efficiency)
-        diefpy.plot_all_continuous_efficiency_with_diefk(continuous_efficiency, ["#ECC30B","#D56062","#84BCDA"])
+        diefpy.plot_all_continuous_efficiency_with_diefk(continuous_efficiency, ["#DDAA33","#BB5566","#004488"])
 
         # save one image per test
         for i, fig in enumerate(diefpy.plot_all_continuous_efficiency_with_diefk(continuous_efficiency)):

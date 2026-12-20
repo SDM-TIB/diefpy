@@ -12,7 +12,7 @@ experiment, i.e., **dief@t**, *time to first tuple*, *execution time*, *number o
 import diefpy
 import pandas as pd  # for displaying the data in a nice way
 
-COLORS = ["#ECC30B", "#D56062", "#84BCDA"]
+COLORS = ["#DDAA33", "#BB5566", "#004488"]
 
 # Load the answer trace file with the query traces from FigShare.
 traces = diefpy.load_trace("https://ndownloader.figshare.com/files/9625852")

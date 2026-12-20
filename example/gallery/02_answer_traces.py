@@ -11,7 +11,7 @@ using the ``diefpy.plot_answer_trace`` method.
 
 import diefpy
 
-COLORS = ["#ECC30B", "#D56062", "#84BCDA"]
+COLORS = ["#DDAA33", "#BB5566", "#004488"]
 
 # Load the answer trace file with the query traces from FigShare.
 traces = diefpy.load_trace("https://ndownloader.figshare.com/files/9625852")
