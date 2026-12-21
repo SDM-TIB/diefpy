@@ -187,6 +187,66 @@ def test_loaders_return_one_dimensional_array_for_single_row(tmp_path, loader, h
     assert result.dtype.names == expected_fields
 
 
+@pytest.mark.parametrize('name', ['traces.csv', 'metrics.csv'])
+def test_loaders_return_the_same_values_as_the_generic_reader(name):
+    loader = diefpy.load_trace if name == 'traces.csv' else diefpy.load_metrics
+    path = _resource_path('diefpy', f'data/{name}')
+    actual = loader(path)
+    expected = diefpy._read_csv_generic(path)[list(actual.dtype.names)]
+    assert actual.dtype == expected.dtype
+    assert (actual == expected).all()
+
+
+def test_load_trace_uses_the_header_for_selecting_and_ordering_the_columns(tmp_path):
+    file = tmp_path / 'reordered.csv'
+    file.write_text('unused,time,answer,approach,test\nx,0.5,1,A,Q1\ny,1.5,2,Bb,Q22\n')
+    result = diefpy.load_trace(str(file))
+    assert result.dtype.names == ('test', 'approach', 'answer', 'time')
+    assert result.tolist() == [('Q1', 'A', 1, 0.5), ('Q22', 'Bb', 2, 1.5)]
+
+
+def test_load_trace_uses_the_smallest_width_for_each_text_column(tmp_path):
+    file = tmp_path / 'widths.csv'
+    name = 'http://example.org/a-long-test-name'
+    file.write_text(f'test,approach,answer,time\n{name},A,1,0.5\n')
+    result = diefpy.load_trace(str(file))
+    assert result.dtype['test'] == np.dtype(f'U{len(name)}')
+    assert result.dtype['approach'] == np.dtype('U1')
+
+
+def test_load_trace_reads_non_ascii_text(tmp_path):
+    file = tmp_path / 'unicode.csv'
+    file.write_text('test,approach,answer,time\nQ\u00e4,\u03b1,1,0.5\n', encoding='utf8')
+    assert diefpy.load_trace(str(file)).tolist() == [('Q\u00e4', '\u03b1', 1, 0.5)]
+
+
+def test_load_trace_falls_back_to_inferred_types_for_unexpected_values(tmp_path):
+    file = tmp_path / 'decimals.csv'
+    file.write_text('test,approach,answer,time\nQ1,A,1.0,0.5\nQ1,A,2.0,1\n')
+    result = diefpy.load_trace(str(file))
+    assert result['answer'].tolist() == [1.0, 2.0]  # the answers are not integers; they are read as they are
+    assert result['time'].tolist() == [0.5, 1.0]
+
+
+@pytest.mark.parametrize('loader,header', [(diefpy.load_trace, 'test,approach,answer,time'),
+                                           (diefpy.load_metrics, 'test,approach,tfft,totaltime,comp')])
+def test_loaders_return_empty_array_without_warning_for_file_without_data_rows(loader, header, tmp_path):
+    file = tmp_path / 'header_only.csv'
+    file.write_text(header + '\n')
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        result = loader(str(file))
+    assert len(result) == 0
+    assert result.dtype.names == tuple(header.split(','))
+
+
+def test_load_trace_raises_key_error_for_missing_column(tmp_path):
+    file = tmp_path / 'missing_column.csv'
+    file.write_text('test,approach,answer\nQ1,A,1\n')
+    with pytest.raises(KeyError, match='time'):
+        diefpy.load_trace(str(file))
+
+
 class _QuietServer(http.server.ThreadingHTTPServer):
     def handle_error(self, request, client_address):
         # NumPy checks whether a URL exists and closes the connection before the response was read completely

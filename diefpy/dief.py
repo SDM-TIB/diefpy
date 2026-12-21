@@ -662,9 +662,12 @@ def plot_execution_time(metrics: np.ndarray, colors: ColorSpec = DEFAULT_COLORS,
     return fig
 
 
-def _read_csv(filename: str) -> np.ndarray:
+def _read_csv_generic(filename: str) -> np.ndarray:
     """
-    Reads a CSV file with a header into a one-dimensional structured array.
+    Reads a CSV file with a header into a one-dimensional structured array, inferring the type of each column.
+
+    This is the slow, but tolerant reader. It is the fallback for files that :func:`_read_csv` cannot parse with the
+    types that it expects, e.g., a column of integers that contains decimal numbers.
 
     ``numpy.genfromtxt`` returns a zero-dimensional array if the file contains a single data row.
     NumPy 1.23 introduced the ``ndmin`` parameter to avoid this, but older versions do not know it.
@@ -676,6 +679,68 @@ def _read_csv(filename: str) -> np.ndarray:
     """
     # names=True is not an error, it is valid for reading the column names from the data
     return np.atleast_1d(np.genfromtxt(filename, delimiter=',', names=True, dtype=None, encoding="utf8"))
+
+
+def _read_csv(filename: str, columns: Mapping[str, str]) -> np.ndarray:
+    """
+    Reads the given columns of a CSV file with a header into a one-dimensional structured array.
+
+    The columns are parsed with ``numpy.loadtxt``, which is much faster and needs far less memory than
+    ``numpy.genfromtxt`` (it does not infer the types and does not build intermediate Python lists).
+    The text columns are read with the smallest string width that fits, and the other columns are read with the
+    types given in *columns*. Columns of the file that are not requested are not parsed at all.
+    If the file does not fit the expected types, e.g., if a column of integers contains decimal numbers, or if a
+    requested column is missing, the file is read with the slower, type-inferring :func:`_read_csv_generic`.
+    Errors of the file system or the network are not caught.
+
+    :param filename: Path or URL of the CSV file.
+    :param columns: The requested columns in the order of the result. The key is the name of the column in the header
+                    and the value is its type: ``'U'`` for text or a NumPy type code such as ``'i8'`` or ``'f8'``.
+    :return: One-dimensional structured array with the requested columns.
+    """
+    try:
+        with warnings.catch_warnings():
+            # a file without any data row is valid and results in an empty array
+            warnings.filterwarnings('ignore', message='loadtxt: input contained no data')
+            return _read_columns(filename, columns)
+    except ValueError:
+        # also raises the error for requested columns that are missing in the file
+        return _read_csv_generic(filename)[list(columns)]
+
+
+def _read_columns(filename: str, columns: Mapping[str, str]) -> np.ndarray:
+    """
+    Reads the given columns of a CSV file with ``numpy.loadtxt``; the implementation of :func:`_read_csv`.
+
+    :param filename: Path or URL of the CSV file.
+    :param columns: The requested columns in the order of the result, see :func:`_read_csv`.
+    :return: One-dimensional structured array with the requested columns.
+    :raises ValueError: If a requested column is missing or if its values do not have the expected type.
+    """
+    header = np.loadtxt(filename, delimiter=',', max_rows=1, dtype=str, encoding='utf8', ndmin=1)
+    names = [str(name).strip() for name in header]
+    position = {name: names.index(name) for name in columns}  # raises a ValueError for missing columns
+
+    text = [name for name, kind in columns.items() if kind == 'U']
+    numbers = [name for name, kind in columns.items() if kind != 'U']
+    parsed: dict[str, np.ndarray] = {}
+    if text:
+        values = np.loadtxt(filename, delimiter=',', skiprows=1, usecols=[position[n] for n in text],
+                            dtype=str, encoding='utf8', ndmin=2)
+        for index, name in enumerate(text):
+            column = values[:, index]
+            width = max(1, int(np.char.str_len(column).max())) if column.size else 1
+            parsed[name] = column.astype(f'U{width}')  # every column gets its own width
+    if numbers:
+        values = np.loadtxt(filename, delimiter=',', skiprows=1, usecols=[position[n] for n in numbers],
+                            dtype=[(n, columns[n]) for n in numbers], encoding='utf8', ndmin=1)
+        for name in numbers:
+            parsed[name] = values[name]
+
+    result = np.empty(len(next(iter(parsed.values()))), dtype=[(name, parsed[name].dtype) for name in columns])
+    for name in columns:
+        result[name] = parsed[name]
+    return result
 
 
 def load_trace(filename: str) -> np.ndarray:
@@ -703,11 +768,7 @@ def load_trace(filename: str) -> np.ndarray:
         # from a URL
         traces = diefpy.load_trace("https://ndownloader.figshare.com/files/9625852")
     """
-    # Loading data.
-    df = _read_csv(filename)
-
-    # Return the columns in the documented order.
-    return df[['test', 'approach', 'answer', 'time']]
+    return _read_csv(filename, {'test': 'U', 'approach': 'U', 'answer': 'i8', 'time': 'f8'})
 
 
 def load_metrics(filename: str) -> np.ndarray:
@@ -736,11 +797,7 @@ def load_metrics(filename: str) -> np.ndarray:
         # from a URL
         metrics = diefpy.load_metrics("https://ndownloader.figshare.com/files/9660316")
     """
-    # Loading data.
-    df = _read_csv(filename)
-
-    # Return the columns in the documented order.
-    return df[['test', 'approach', 'tfft', 'totaltime', 'comp']]
+    return _read_csv(filename, {'test': 'U', 'approach': 'U', 'tfft': 'f8', 'totaltime': 'f8', 'comp': 'i8'})
 
 
 def performance_of_approaches_with_dieft(traces: np.ndarray, metrics: np.ndarray, continue_to_end: bool = True) -> np.ndarray:
