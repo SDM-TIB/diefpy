@@ -918,48 +918,48 @@ def performance_of_approaches_with_dieft(traces: np.ndarray, metrics: np.ndarray
 
         extended_metrics = diefpy.performance_of_approaches_with_dieft(traces, metrics)
     """
-    # Initialize output structure.
-    df: np.ndarray = np.empty(shape=0, dtype=[('test', traces['test'].dtype),
-                                              ('approach', traces['approach'].dtype),
-                                              ('tfft', metrics['tfft'].dtype),
-                                              ('totaltime', metrics['totaltime'].dtype),
-                                              ('comp', metrics['comp'].dtype),
-                                              ('throughput', float),
-                                              ('invtfft', float),
-                                              ('invtotaltime', float),
-                                              ('dieft', float)])
-
     # Obtain tests and approaches.
     tests = np.unique(metrics['test'])
     approaches = np.unique(metrics['approach'])
 
+    # All tests of the metrics have to exist in the answer traces; the error is the one of the first missing test.
+    available = np.unique(traces['test'])
+    missing = tests[~np.isin(tests, available)]
+    if missing.size:
+        _require_test(traces, missing[0])
+    if not np.isin(available, tests).all():
+        traces = traces[np.isin(traces['test'], tests)]
+
+    # Compute dieft of all tests and approaches at once, and look up the first entry of each pair in the metrics.
+    dieft_res = _Groups(traces).dieft(None, continue_to_end)
+    dieft_of = dict(zip(zip(dieft_res['test'].tolist(), dieft_res['approach'].tolist()), dieft_res['dieft'].tolist()))
+    first_row: dict[tuple[str, str], int] = {}
+    for row, pair in enumerate(zip(metrics['test'].tolist(), metrics['approach'].tolist())):
+        first_row.setdefault(pair, row)
+
+    # Select the pairs that have a dieft and a metric, ordered by test and approach.
+    pairs = [(t, a) for t in tests.tolist() for a in approaches.tolist() if (t, a) in dieft_of and (t, a) in first_row]
+    selected = metrics[[first_row[pair] for pair in pairs]]
+
     # Compute metrics: dieft, throughput, inverse of execution time, inverse of time for the first tuple.
-    for t in tests:
-        dieft_res = dieft(traces, t, continue_to_end=continue_to_end)
-
-        for a in approaches:
-            if a not in np.unique(dieft_res['approach']):
-                continue
-
-            dieft_ = dieft_res[(dieft_res['approach'] == a) & (dieft_res['test'] == t)]['dieft'][0]
-            submetric = metrics[(metrics['approach'] == a) & (metrics['test'] == t)]
-
-            throughput = submetric['comp'][0] / submetric['totaltime'][0]
-            invtfft = 1 / submetric['tfft'][0]
-            invtotaltime = 1 / submetric['totaltime'][0]
-
-            res = np.array([(t, a, submetric['tfft'][0], submetric['totaltime'][0], submetric['comp'][0],
-                             throughput, invtfft, invtotaltime, dieft_)],
-                           dtype=[('test', submetric['test'].dtype),
-                                  ('approach', submetric['approach'].dtype),
-                                  ('tfft', submetric['tfft'].dtype),
-                                  ('totaltime', submetric['totaltime'].dtype),
-                                  ('comp', submetric['comp'].dtype),
-                                  ('throughput', float),
-                                  ('invtfft', float),
-                                  ('invtotaltime', float),
-                                  ('dieft', float)])
-            df = np.append(df, res, axis=0)
+    df = np.empty(len(pairs), dtype=[('test', np.promote_types(traces['test'].dtype, metrics['test'].dtype)),
+                                     ('approach', np.promote_types(traces['approach'].dtype, metrics['approach'].dtype)),
+                                     ('tfft', metrics['tfft'].dtype),
+                                     ('totaltime', metrics['totaltime'].dtype),
+                                     ('comp', metrics['comp'].dtype),
+                                     ('throughput', float),
+                                     ('invtfft', float),
+                                     ('invtotaltime', float),
+                                     ('dieft', float)])
+    df['test'] = selected['test']
+    df['approach'] = selected['approach']
+    df['tfft'] = selected['tfft']
+    df['totaltime'] = selected['totaltime']
+    df['comp'] = selected['comp']
+    df['throughput'] = selected['comp'] / selected['totaltime']
+    df['invtfft'] = 1 / selected['tfft']
+    df['invtotaltime'] = 1 / selected['totaltime']
+    df['dieft'] = [dieft_of[pair] for pair in pairs]
 
     return df
 
@@ -1218,46 +1218,22 @@ def continuous_efficiency_with_diefk(traces: np.ndarray) -> np.ndarray:
 
         continuous_efficiency = diefpy.continuous_efficiency_with_diefk(traces)
     """
-    # Initialize output structure.
-    df: np.ndarray = np.empty(shape=0, dtype=[('test', traces['test'].dtype),
-                                              ('approach', traces['approach'].dtype),
-                                              ('diefk25', float),
-                                              ('diefk50', float),
-                                              ('diefk75', float),
-                                              ('diefk100', float)])
+    # Compute diefk for different k%: 25, 50, 75, 100; the groups of all tests are determined only once.
+    groups = _Groups(traces)
+    minimum = groups.min_answers()
+    parts = {name: groups.diefk(np.floor(minimum * portion))
+             for name, portion in (('diefk25', 0.25), ('diefk50', 0.50), ('diefk75', 0.75), ('diefk100', 1.00))}
 
-    # Obtain tests and approaches.
-    tests = np.unique(traces['test'])
-    approaches = np.unique(traces['approach'])
-
-    # Compute diefk for different k%: 25, 50, 75, 100.
-    for t in tests:
-        subtrace = traces[traces['test'] == t]
-        k25DF = diefk2(subtrace, t, 0.25)
-        k50DF = diefk2(subtrace, t, 0.50)
-        k75DF = diefk2(subtrace, t, 0.75)
-        k100DF = diefk2(subtrace, t, 1.00)
-
-        for a in approaches:
-            if a not in np.unique(k25DF['approach']) \
-                    or a not in np.unique(k50DF['approach']) \
-                    or a not in np.unique(k75DF['approach']) \
-                    or a not in np.unique(k100DF['approach']):
-                continue
-
-            diefk25 = k25DF[k25DF['approach'] == a]['diefk'][0]
-            diefk50 = k50DF[k50DF['approach'] == a]['diefk'][0]
-            diefk75 = k75DF[k75DF['approach'] == a]['diefk'][0]
-            diefk100 = k100DF[k100DF['approach'] == a]['diefk'][0]
-
-            res = np.array([(t, a, diefk25, diefk50, diefk75, diefk100)],
-                           dtype=[('test', traces['test'].dtype),
-                                  ('approach', traces['approach'].dtype),
-                                  ('diefk25', float),
-                                  ('diefk50', float),
-                                  ('diefk75', float),
-                                  ('diefk100', float)])
-            df = np.append(df, res, axis=0)
+    df = np.empty(len(parts['diefk25']), dtype=[('test', traces['test'].dtype),
+                                                ('approach', traces['approach'].dtype),
+                                                ('diefk25', float),
+                                                ('diefk50', float),
+                                                ('diefk75', float),
+                                                ('diefk100', float)])
+    df['test'] = parts['diefk25']['test']
+    df['approach'] = parts['diefk25']['approach']
+    for name, part in parts.items():
+        df[name] = part['diefk']
 
     return df
 

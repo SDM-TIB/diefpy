@@ -1136,3 +1136,81 @@ def test_the_results_keep_the_dtype_of_the_text_columns():
     for result in (diefpy.dieft(traces, 'Q'), diefpy.diefk(traces, 'Q')):
         assert result.dtype['test'] == np.dtype('U30')
         assert result.dtype['approach'] == np.dtype('U20')
+
+
+def _random_metrics(traces, seed):
+    rng = np.random.default_rng(seed)
+    rows = []
+    for test, approach in sorted({(t, a) for t, a in zip(traces['test'].tolist(), traces['approach'].tolist())}):
+        rows.append((test, approach, rng.random() + 0.01, rng.random() * 50 + 1, int(rng.integers(1, 100))))
+        if rng.random() < 0.2:
+            rows.append((test, approach, 9.0, 9.0, 9))  # a second entry of the pair is ignored
+    rows.append(('Q0', 'Zextra', 1.0, 2.0, 3))  # an approach that has no answer trace in the test is skipped
+    return np.array(rows, dtype=[('test', 'U8'), ('approach', 'U8'), ('tfft', 'f8'), ('totaltime', 'f8'), ('comp', 'i8')])
+
+
+@pytest.mark.parametrize('seed', range(6))
+@pytest.mark.parametrize('continue_to_end', [True, False])
+def test_performance_of_approaches_with_dieft_is_the_same_as_the_one_of_each_test_alone(seed, continue_to_end):
+    traces = _random_traces(seed, tests=6, approaches=4)
+    metrics = _random_metrics(traces, seed)
+    actual = diefpy.performance_of_approaches_with_dieft(traces, metrics, continue_to_end)
+
+    expected = []
+    for test in np.unique(metrics['test']):
+        dieft = diefpy.dieft(traces, test, continue_to_end=continue_to_end)
+        for approach in np.unique(metrics['approach']):
+            if approach not in dieft['approach']:
+                continue
+            row = metrics[(metrics['test'] == test) & (metrics['approach'] == approach)][0]
+            expected.append((test, approach, row['tfft'], row['totaltime'], row['comp'],
+                             row['comp'] / row['totaltime'], 1 / row['tfft'], 1 / row['totaltime'],
+                             dieft[dieft['approach'] == approach]['dieft'][0]))
+    assert actual.dtype.names == ('test', 'approach', 'tfft', 'totaltime', 'comp', 'throughput', 'invtfft',
+                                  'invtotaltime', 'dieft')
+    assert len(actual) == len(expected) > 0
+    for row, reference in zip(actual.tolist(), expected):
+        assert row[:2] == reference[:2]
+        assert row[2:] == pytest.approx(reference[2:], rel=1e-9, abs=1e-9)
+
+
+def test_performance_of_approaches_with_dieft_only_uses_the_tests_of_the_metrics():
+    traces = _random_traces(1, tests=6, approaches=3)
+    metrics = _random_metrics(traces, 1)
+    only_two = metrics[np.isin(metrics['test'], ['Q1', 'Q3'])]
+    actual = diefpy.performance_of_approaches_with_dieft(traces, only_two)
+    assert np.unique(actual['test']).tolist() == ['Q1', 'Q3']
+    # the point in time until dieft is computed is the end of the slowest approach of the test, not of all tests
+    for test in ('Q1', 'Q3'):
+        alone = diefpy.dieft(traces, test)
+        assert actual[actual['test'] == test]['dieft'].tolist() == pytest.approx(alone['dieft'].tolist())
+
+
+def test_performance_of_approaches_with_dieft_raises_value_error_for_a_test_that_is_not_in_the_traces():
+    traces = _random_traces(1, tests=3, approaches=3)
+    metrics = np.array([('Q1', 'A0', 0.1, 1.0, 5), ('Qx', 'A0', 0.1, 1.0, 5)],
+                       dtype=[('test', 'U8'), ('approach', 'U8'), ('tfft', 'f8'), ('totaltime', 'f8'), ('comp', 'i8')])
+    with pytest.raises(ValueError, match="Test 'Qx' not found"):
+        diefpy.performance_of_approaches_with_dieft(traces, metrics)
+
+
+@pytest.mark.parametrize('seed', range(6))
+def test_continuous_efficiency_with_diefk_is_the_same_as_the_one_of_each_test_alone(seed):
+    traces = _random_traces(seed, tests=6, approaches=4)
+    actual = diefpy.continuous_efficiency_with_diefk(traces)
+
+    expected = []
+    for test in np.unique(traces['test']):
+        parts = [diefpy.diefk2(traces, test, kp) for kp in (0.25, 0.5, 0.75, 1.0)]
+        for index, approach in enumerate(parts[0]['approach']):
+            expected.append((test, approach, *[part['diefk'][index] for part in parts]))
+    assert actual.dtype.names == ('test', 'approach', 'diefk25', 'diefk50', 'diefk75', 'diefk100')
+    assert len(actual) == len(expected) > 0
+    for row, reference in zip(actual.tolist(), expected):
+        assert row[:2] == reference[:2]
+        assert row[2:] == pytest.approx(reference[2:], rel=1e-9, abs=1e-9)
+
+
+def test_continuous_efficiency_with_diefk_of_an_empty_trace_is_empty():
+    empty = np.empty(0, dtype=[('test', 'U2'), ('approach', 'U2'), ('answer', 'i8'), ('time', 'f8')])
+    assert len(diefpy.continuous_efficiency_with_diefk(empty)) == 0
