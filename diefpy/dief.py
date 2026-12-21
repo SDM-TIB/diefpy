@@ -401,6 +401,10 @@ def dieft(traces: np.ndarray, test: str, t: float | None = None, continue_to_end
     By default, the function computes the maximum of the execution time among the approaches
     in the answer trace, i.e., until the point in time when the slowest approach finishes.
 
+    The areas of all approaches are computed at once. The run time grows with the number of rows of the test and hardly
+    with the number of approaches. The areas are summed up row by row, which can differ from a pairwise summation by
+    rounding errors in the order of 1e-12 (relative).
+
     :param traces: Structured array with the answer trace. Fields of the array: test, approach, answer, time.
     :param test: Specifies the specific test to analyze from the answer trace.
     :param t: Point in time to compute dief@t for (t >= 0). By default (None), the function computes the maximum of
@@ -439,6 +443,9 @@ def diefk(traces: np.ndarray, test: str, k: int | None = None) -> np.ndarray:
     Only the answers 1 to *k* are taken into account, i.e., non-integer values of *k* are rounded down.
     As an area requires at least two answers, dief@k is 0 for an approach if *k* is smaller than 2.
 
+    The areas of all approaches are computed at once. The run time grows with the number of rows of the test and hardly
+    with the number of approaches.
+
     :param traces: Structured array with the answer trace. Fields of the array: test, approach, answer, time.
     :param test: Specifies the specific test to analyze from the answer trace.
     :param k: Number of answers to compute dief@k for (k >= 1). By default (None), the function computes the minimum
@@ -473,6 +480,8 @@ def diefk2(traces: np.ndarray, test: str, kp: float | None = None) -> np.ndarray
     The function computes the portion *kp* of the minimum number of answers produced by the approaches.
     The resulting number of answers is rounded down. As an area requires at least two answers,
     dief@k is 0 if the number of answers is smaller than 2, e.g., for few answers and a small *kp*.
+
+    The areas of all approaches are computed at once, as in :func:`diefk`.
 
     :param traces: Structured array with the answer trace. Fields of the array: test, approach, answer, time.
     :param test: Specifies the specific test to analyze from the answer trace.

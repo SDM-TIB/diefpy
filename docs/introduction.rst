@@ -63,3 +63,8 @@ Answer traces can contain millions of rows. The following hints help to keep the
 * Files that do not have the documented types, e.g., an *answer* column with decimal numbers, are still accepted.
   They are read with the slower :func:`numpy.genfromtxt`, which infers the type of each column.
   Write integers for the columns *answer* and *comp* to benefit from the fast path.
+* :func:`~diefpy.dief.dieft`, :func:`~diefpy.dief.diefk`, and :func:`~diefpy.dief.diefk2` determine the rows of each
+  approach once and compute the areas under the curve of all approaches with vectorized operations on chunks of rows.
+  Their run time therefore hardly depends on the number of approaches that are compared. If the rows of the answer
+  trace are sorted by test and approach, as in a file that was written one test and approach after the other,
+  the rows are not copied for sorting.
