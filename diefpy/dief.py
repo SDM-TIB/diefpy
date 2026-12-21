@@ -24,7 +24,6 @@ import functools
 import inspect
 import logging
 import io
-import math
 import re
 import warnings
 from collections.abc import Mapping, Sequence
@@ -35,16 +34,12 @@ from typing import Any, Callable, ParamSpec, TypeVar, cast
 import matplotlib.lines as mlines
 import matplotlib.ticker as mticker
 import numpy as np
+import numpy.typing as npt
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure, SubFigure
 
 from diefpy.radaraxes import radar_factory
 
-try:
-    # NumPy >= 2.0 provides ``trapezoid``; ``trapz`` was deprecated in 2.0 and removed in later releases.
-    from numpy import trapezoid as _trapezoid  # type: ignore[attr-defined,unused-ignore]
-except ImportError:  # NumPy < 2.0
-    from numpy import trapz as _trapezoid  # type: ignore[attr-defined,no-redef,unused-ignore]
 
 TOL_HIGH_CONTRAST: tuple[str, ...] = ("#DDAA33", "#BB5566", "#004488")
 """
@@ -237,14 +232,163 @@ def _renamed_parameters(**renamed: str) -> Callable[[Callable[P, R]], Callable[P
     return decorator
 
 
-def _min_answers(results: np.ndarray) -> int:
+def _factorize(column: np.ndarray) -> tuple[np.ndarray, npt.NDArray[np.int32]]:
     """
-    Computes the minimum over the approaches of the number of answers.
+    Replaces the values of a column by their position in the sorted unique values.
 
-    :param results: The answer trace of a single test.
-    :return: The smallest number of answers that any approach produced.
+    Sorting the strings is the most expensive part of finding the unique values. It is skipped for a column that
+    consists of a single value, which is the case for the test of a single test.
+
+    :param column: The column, e.g., the tests of an answer trace.
+    :return: The sorted unique values and, for each entry of the column, the position of its value in them.
     """
-    return min(len(results[results['approach'] == a]) for a in np.unique(results['approach']))
+    if column.size and (column == column[0]).all():
+        return column[:1].copy(), np.zeros(column.size, dtype=np.int32)
+    values, index = np.unique(column, return_inverse=True)
+    return values, index.astype(np.int32)
+
+
+class _Groups:
+    """
+    The rows of an answer trace sorted by their pair of test and approach.
+
+    Computing a metric for one pair at a time needs a boolean mask over the whole trace for each pair, which takes
+    O(rows x pairs). Here, the pairs are determined once and the rows are sorted by them. Afterwards, the areas under
+    the curve of all pairs are computed at once with a few vectorized operations over the rows, i.e., in
+    O(rows log rows). The order of the rows of each pair is kept, as is the order of the unsorted trace.
+    Rows that already are sorted by their pair, which is usual for answer traces from files, are not copied.
+
+    The pairs are numbered ``test_index * number_of_approaches + approach_index``, where the index is the position in
+    the sorted unique values. Pairs that do not occur in the trace have no rows.
+    """
+
+    CHUNK = 1 << 20
+    """Number of rows that are processed at once when computing areas; this limits the size of temporary arrays."""
+
+    def __init__(self, traces: np.ndarray) -> None:
+        """
+        :param traces: Structured array with the answer trace. Fields of the array: test, approach, answer, time.
+        """
+        self._dtype = [('test', traces['test'].dtype), ('approach', traces['approach'].dtype)]
+        self.tests, test_index = _factorize(traces['test'])
+        self.approaches, approach_index = _factorize(traces['approach'])
+        self.stride = max(len(self.approaches), 1)
+        self.size = len(self.tests) * self.stride
+        # int32 halves the memory of the keys; there are far fewer pairs than 2^31
+        wide = test_index.astype(np.int32 if self.size < 2**31 else np.int64)
+        key = cast(npt.NDArray[np.integer[Any]], wide) * self.stride + approach_index
+        del test_index, approach_index
+        if (key[1:] >= key[:-1]).all():
+            order = None
+        else:
+            order = np.argsort(key, kind='stable')  # stable: the rows of a pair keep their order
+            key = key[order]
+        self.key = cast(npt.NDArray[np.integer[Any]], key)
+        answer, time = traces['answer'], traces['time']
+        self.answer = (answer if order is None else answer[order]).astype(float)
+        self.time = (time if order is None else time[order]).astype(float, copy=False)
+        self.count = np.bincount(self.key, minlength=self.size)  # rows per pair
+
+    def min_answers(self) -> np.ndarray:
+        """
+        Computes for each test the minimum over its approaches of the number of answers.
+
+        :return: Array with one entry per test, in the order of :attr:`tests`.
+        """
+        counts = self.count.reshape(len(self.tests), self.stride)
+        return np.where(counts > 0, counts, np.iinfo(counts.dtype).max).min(axis=1)
+
+    def _areas(self, key: np.ndarray, answer: np.ndarray, time: np.ndarray) -> np.ndarray:
+        """
+        Computes the area under the curve of the given rows with the trapezoidal rule for each pair.
+
+        The rows are processed in chunks so that the temporary arrays stay small for traces with many rows.
+
+        :param key: The pair of each row; non-decreasing, i.e., the rows of a pair are consecutive.
+        :param answer: The number of the answer of each row.
+        :param time: The time of each row.
+        :return: Array with the area of each pair. Pairs with fewer than two rows have the area 0.
+        """
+        area = np.zeros(self.size)
+        for start in range(0, len(key) - 1, self.CHUNK):
+            stop = min(start + self.CHUNK, len(key) - 1)  # the segments start..stop use the rows start..stop + 1
+            first, second = slice(start, stop), slice(start + 1, stop + 1)
+            segments = (time[second] - time[first]) * (answer[second] + answer[first]) / 2
+            same_pair = key[first] == key[second]
+            if same_pair.all():
+                area += np.bincount(key[first], weights=segments, minlength=self.size)
+            else:
+                area += np.bincount(key[first][same_pair], weights=segments[same_pair], minlength=self.size)
+        return area
+
+    def _result(self, values: np.ndarray, field: str) -> np.ndarray:
+        """
+        Builds the result array with one row for each pair of the trace, sorted by test and approach.
+
+        :param values: Array with a value for each pair.
+        :param field: The name of the field of the values in the result.
+        :return: Structured array with the fields test, approach, and *field*.
+        """
+        present = np.flatnonzero(self.count > 0)
+        result = np.empty(len(present), dtype=self._dtype + [(field, float)])
+        result['test'] = self.tests[present // self.stride]
+        result['approach'] = self.approaches[present % self.stride]
+        result[field] = values[present]
+        return result
+
+    def dieft(self, t: float | None, continue_to_end: bool) -> np.ndarray:
+        """
+        Computes dief@t for all pairs.
+
+        :param t: Point in time to compute dief@t for. If None, the maximum of the time of each test is used.
+        :param continue_to_end: Whether the number of answers is held constant until *t*, see :func:`dieft`.
+        :return: Structured array with the fields test, approach, and dieft.
+        """
+        if self.key.size == 0:
+            return self._result(np.zeros(self.size), 'dieft')
+
+        rows_per_test = self.count.reshape(len(self.tests), self.stride).sum(axis=1)
+        key, answer, time = self.key, self.answer, self.time
+        if t is None:
+            # the rows are sorted by pair and thus by test; the maximum of each test is the maximum of its block
+            starts = np.cumsum(rows_per_test) - rows_per_test
+            end = np.maximum.reduceat(time, starts)  # no row is later than the end of its test, nothing to drop
+        else:
+            end = np.full(len(self.tests), float(t))
+            keep = time <= np.repeat(end, rows_per_test)
+            if not keep.all():
+                key, answer, time = key[keep], answer[keep], time[keep]
+        count = np.bincount(key, minlength=self.size)
+
+        area = self._areas(key, answer, time)
+        if continue_to_end:
+            # add the point (number of answers until t, t) to each trace
+            last = np.cumsum(count) - 1
+            pairs = np.flatnonzero(count > 0)
+            first = last[pairs] - count[pairs] + 1
+            # a trace that only consists of the answer 0 has no area
+            pairs = pairs[~((count[pairs] == 1) & (answer[first] == 0))]
+            area[pairs] += (end[pairs // self.stride] - time[last[pairs]]) * (answer[last[pairs]] + count[pairs]) / 2
+        return self._result(area, 'dieft')
+
+    def diefk(self, k: np.ndarray) -> np.ndarray:
+        """
+        Computes dief@k for all pairs.
+
+        :param k: Array with the number of answers for each test, in the order of :attr:`tests`.
+                  Answers 1 to floor(k) are taken into account.
+        :return: Structured array with the fields test, approach, and diefk.
+        """
+        if self.key.size == 0:
+            return self._result(np.zeros(self.size), 'diefk')
+
+        rows_per_test = self.count.reshape(len(self.tests), self.stride).sum(axis=1)
+        keep = self.answer <= np.repeat(k, rows_per_test)
+        if keep.all():
+            area = self._areas(self.key, self.answer, self.time)
+        else:
+            area = self._areas(self.key[keep], self.answer[keep], self.time[keep])
+        return self._result(area, 'diefk')
 
 
 @_renamed_parameters(inputtrace='traces', inputtest='test')
@@ -277,86 +421,11 @@ def dieft(traces: np.ndarray, test: str, t: float | None = None, continue_to_end
         diefpy.dieft(traces, "Q9.sparql")
         diefpy.dieft(traces, "Q9.sparql", 7.5)
     """
-    # Initialize output structure.
-    df: np.ndarray = np.empty(shape=0, dtype=[('test', traces['test'].dtype),
-                                              ('approach', traces['approach'].dtype),
-                                              ('dieft', float)])
-
     t = _deprecated_default(t, 't')
     if t is not None and not t >= 0:
         raise ValueError(f"t must not be negative, but is {t}.")
 
-    # Obtain test and approaches to compare.
-    results = _require_test(traces, test)
-    approaches = np.unique(results['approach'])
-
-    # Obtain maximum t over all approaches if t is not set.
-    if t is None:
-        t = np.max(results['time'])
-
-    # Compute dieft per approach.
-    for a in approaches:
-        dief = 0
-        subtrace = results[(results['approach'] == a) & (results['time'] <= t)]
-
-        if continue_to_end:
-            com = np.array([(test, a, len(subtrace), t)],
-                           dtype=[('test', subtrace['test'].dtype),
-                                  ('approach', subtrace['approach'].dtype),
-                                  ('answer', int),
-                                  ('time', float)]
-                           )
-
-            if len(subtrace) == 1 and subtrace['answer'] == 0:
-                pass
-            else:
-                subtrace = np.concatenate((subtrace, com), axis=0)
-
-        if len(subtrace) > 1:
-            dief = _trapezoid(subtrace['answer'], subtrace['time'])
-
-        res = np.array([(test, a, dief)],
-                       dtype=[('test', subtrace['test'].dtype),
-                              ('approach', subtrace['approach'].dtype),
-                              ('dieft', float)])
-        df = np.append(df, res, axis=0)
-
-    return df
-
-
-def _diefk(traces: np.ndarray, results: np.ndarray, test: str, k: float | None) -> np.ndarray:
-    """
-    Computes dief@k for the answer trace *results* of a single test without validating *k*.
-
-    :param traces: The whole answer trace; only used for the data types of the result.
-    :param results: The answer trace of the test.
-    :param test: The name of the test.
-    :param k: Number of answers to compute dief@k for. Answers 1 to floor(k) are taken into account.
-              If None, the minimum of the total number of answers produced by the approaches is used.
-    :return: Structured array with the dief@k values for each approach. Fields of the array: test, approach, diefk.
-    """
-    # Initialize output structure.
-    df: np.ndarray = np.empty(shape=0, dtype=[('test', traces['test'].dtype),
-                                              ('approach', traces['approach'].dtype),
-                                              ('diefk', float)])
-
-    # Obtain approaches to compare and k.
-    approaches = np.unique(results['approach'])
-    if k is None:
-        k = _min_answers(results)
-
-    # Compute diefk per approach.
-    for a in approaches:
-        dief = 0
-        subtrace = results[(results['approach'] == a) & (results['answer'] <= k)]
-        if len(subtrace) > 1:
-            dief = _trapezoid(subtrace['answer'], subtrace['time'])
-        res = np.array([(test, a, dief)],
-                       dtype=[('test', traces['test'].dtype),
-                              ('approach', traces['approach'].dtype),
-                              ('diefk', float)])
-        df = np.append(df, res, axis=0)
-    return df
+    return _Groups(_require_test(traces, test)).dieft(t, continue_to_end)
 
 
 @_renamed_parameters(inputtrace='traces', inputtest='test')
@@ -389,7 +458,8 @@ def diefk(traces: np.ndarray, test: str, k: int | None = None) -> np.ndarray:
     if k is not None and not k >= 1:
         raise ValueError(f"k must be at least 1, but is {k}.")
 
-    return _diefk(traces, _require_test(traces, test), test, k)
+    groups = _Groups(_require_test(traces, test))
+    return groups.diefk(groups.min_answers() if k is None else np.full(len(groups.tests), k))
 
 
 @_renamed_parameters(inputtrace='traces', inputtest='test')
@@ -425,12 +495,12 @@ def diefk2(traces: np.ndarray, test: str, kp: float | None = None) -> np.ndarray
         raise ValueError(f"kp must be greater than 0 and at most 1, but is {kp}.")
 
     # Obtain k from the minimum number of answers.
-    results = _require_test(traces, test)
-    k = _min_answers(results)
+    groups = _Groups(_require_test(traces, test))
+    k = groups.min_answers()
     if kp is not None:
-        k = math.floor(k * kp)
+        k = np.floor(k * kp)
 
-    return _diefk(traces, results, test, k)
+    return groups.diefk(k)
 
 
 class _Figure(Figure):

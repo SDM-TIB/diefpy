@@ -1028,3 +1028,111 @@ def test_plots_on_a_given_axes_still_check_the_test(plot_data):
     with pytest.raises(ValueError, match="Test 'Q99' not found"):
         diefpy.plot_answer_trace(plot_data['traces'], 'Q99', ax=figure.add_subplot())
     assert not figure.axes[0].lines  # nothing was drawn
+
+
+# --- comparison with straightforward implementations that process one test and approach at a time ---
+
+def _random_traces(seed, tests=4, approaches=3):
+    """Random answer traces with ties, traces that start with the answer 0, missing approaches, and mixed rows."""
+    rng = np.random.default_rng(seed)
+    groups = []
+    for t in range(tests):
+        for a in range(approaches):
+            if rng.random() < 0.15:
+                continue  # the approach does not occur in this test
+            n = int(rng.integers(1, 30))
+            times = np.sort(rng.integers(0, 20, n) * 0.5)
+            start = int(rng.integers(0, 2))
+            groups.append([(f'Q{t}', f'A{a}', start + i, times[i]) for i in range(n)])
+    rows = []
+    while groups:  # interleave the rows of the groups, the order within each group stays
+        i = int(rng.integers(0, len(groups)))
+        rows.append(groups[i].pop(0))
+        if not groups[i]:
+            groups.pop(i)
+    return np.array(rows, dtype=[('test', 'U4'), ('approach', 'U4'), ('answer', 'i8'), ('time', 'f8')])
+
+
+def _area(answers, times):
+    return sum((times[i + 1] - times[i]) * (answers[i] + answers[i + 1]) / 2 for i in range(len(times) - 1))
+
+
+def _reference_dieft(traces, test, approach, t, continue_to_end):
+    results = traces[traces['test'] == test]
+    if t is None:
+        t = results['time'].max()
+    sub = results[(results['approach'] == approach) & (results['time'] <= t)]
+    answers, times = sub['answer'].tolist(), sub['time'].tolist()
+    if continue_to_end and not (len(sub) == 1 and answers[0] == 0):
+        answers, times = answers + [len(sub)], times + [t]
+    return _area(answers, times)
+
+
+def _reference_diefk(traces, test, approach, k):
+    results = traces[traces['test'] == test]
+    if k is None:
+        k = min(np.count_nonzero(results['approach'] == a) for a in np.unique(results['approach']))
+    sub = results[(results['approach'] == approach) & (results['answer'] <= k)]
+    return _area(sub['answer'].tolist(), sub['time'].tolist())
+
+
+@pytest.mark.parametrize('seed', range(8))
+@pytest.mark.parametrize('continue_to_end', [True, False])
+@pytest.mark.parametrize('t', [None, 0.0, 3.25, 7.0, 100.0])
+def test_dieft_is_the_same_as_the_one_of_each_approach_alone(seed, continue_to_end, t):
+    traces = _random_traces(seed)
+    for test in np.unique(traces['test']):
+        actual = diefpy.dieft(traces, test, t, continue_to_end)
+        assert actual['approach'].tolist() == np.unique(traces['approach'][traces['test'] == test]).tolist()
+        assert (actual['test'] == test).all()
+        expected = [_reference_dieft(traces, test, a, t, continue_to_end) for a in actual['approach']]
+        assert actual['dieft'].tolist() == pytest.approx(expected, rel=1e-9, abs=1e-9)
+
+
+@pytest.mark.parametrize('seed', range(8))
+@pytest.mark.parametrize('k', [None, 1, 2, 5, 12.5, 1000])
+def test_diefk_is_the_same_as_the_one_of_each_approach_alone(seed, k):
+    traces = _random_traces(seed)
+    for test in np.unique(traces['test']):
+        actual = diefpy.diefk(traces, test, k)
+        expected = [_reference_diefk(traces, test, a, k) for a in actual['approach']]
+        assert actual['diefk'].tolist() == pytest.approx(expected, rel=1e-9, abs=1e-9)
+
+
+@pytest.mark.parametrize('seed', range(8))
+@pytest.mark.parametrize('kp', [None, 0.1, 0.25, 0.5, 0.75, 1.0])
+def test_diefk2_is_the_same_as_diefk_with_the_corresponding_number_of_answers(seed, kp):
+    traces = _random_traces(seed)
+    for test in np.unique(traces['test']):
+        results = traces[traces['test'] == test]
+        minimum = min(np.count_nonzero(results['approach'] == a) for a in np.unique(results['approach']))
+        k = minimum if kp is None else int(np.floor(minimum * kp))
+        actual = diefpy.diefk2(traces, test, kp)
+        expected = [_reference_diefk(traces, test, a, k) for a in actual['approach']]
+        assert actual['diefk'].tolist() == pytest.approx(expected, rel=1e-9, abs=1e-9)
+
+
+@pytest.mark.parametrize('continue_to_end', [True, False])
+def test_the_groups_of_all_tests_give_the_same_dieft_as_the_tests_alone(continue_to_end):
+    traces = _random_traces(3, tests=12)
+    actual = diefpy._Groups(traces).dieft(None, continue_to_end)
+    expected = np.concatenate([diefpy.dieft(traces, t, continue_to_end=continue_to_end) for t in np.unique(traces['test'])])
+    assert actual['test'].tolist() == expected['test'].tolist()
+    assert actual['approach'].tolist() == expected['approach'].tolist()
+    assert actual['dieft'].tolist() == pytest.approx(expected['dieft'].tolist(), rel=1e-9, abs=1e-9)
+
+
+def test_dieft_of_a_trace_with_only_the_answer_zero_is_zero():
+    traces = np.array([('Q', 'A', 0, 0.0), ('Q', 'B', 1, 1.0), ('Q', 'B', 2, 2.0)],
+                      dtype=[('test', 'U1'), ('approach', 'U1'), ('answer', 'i8'), ('time', 'f8')])
+    # B: (1 + 2) / 2 * (2 - 1) until its last answer, and (2 + 2) / 2 * (5 - 2) from there until t = 5
+    assert diefpy.dieft(traces, 'Q')['dieft'].tolist() == [0.0, 1.5]
+    assert diefpy.dieft(traces, 'Q', 5.0)['dieft'].tolist() == [0.0, 7.5]
+
+
+def test_the_results_keep_the_dtype_of_the_text_columns():
+    traces = np.array([('Q', 'A', 1, 0.5), ('Q', 'A', 2, 1.0)],
+                      dtype=[('test', 'U30'), ('approach', 'U20'), ('answer', 'i8'), ('time', 'f8')])
+    for result in (diefpy.dieft(traces, 'Q'), diefpy.diefk(traces, 'Q')):
+        assert result.dtype['test'] == np.dtype('U30')
+        assert result.dtype['approach'] == np.dtype('U20')
