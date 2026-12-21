@@ -533,9 +533,31 @@ class _Figure(Figure):
                              'display it by passing it to display(fig) or by making it the last expression of a cell.')
 
 
+RASTERIZE_ABOVE = 10_000
+"""
+Number of answers of an approach above which :func:`plot_answer_trace` draws its markers as a raster graphic.
+
+Each marker is a vector element in PDF and SVG files, which makes the files huge and slow to display
+for traces with many answers. Plots with fewer answers per approach stay vector graphics.
+"""
+
+
+def _downsample(size: int, max_points: int | None) -> slice | np.ndarray:
+    """
+    Selects at most *max_points* of *size* consecutive entries, evenly spaced, including the first and the last one.
+
+    :param size: Number of entries.
+    :param max_points: Maximum number of entries to keep or None to keep all of them.
+    :return: Index for selecting the entries; all of them if there are not more than *max_points*.
+    """
+    if max_points is None or size <= max_points:
+        return slice(None)
+    return np.unique(np.round(np.linspace(0, size - 1, max_points)).astype(np.intp))
+
+
 @_renamed_parameters(inputtrace='traces', inputtest='test')
 def plot_answer_trace(traces: np.ndarray, test: str, colors: ColorSpec = DEFAULT_COLORS,
-                      ax: Axes | None = None) -> Figure:
+                      ax: Axes | None = None, max_points: int | None = None) -> Figure:
     """
     Plots the answer trace of a given test for all approaches.
 
@@ -550,9 +572,14 @@ def plot_answer_trace(traces: np.ndarray, test: str, colors: ColorSpec = DEFAULT
     :param ax: Axes to draw the plot on, e.g., to combine several plots in one figure. By default (None), a new
                figure of the usual size is created. If *ax* is given, only the plot is drawn on it, and the size and
                the layout of its figure are not changed, which is up to the caller.
+    :param max_points: Maximum number of answers to draw per approach. By default (None), all answers are drawn. If an
+                       approach produced more answers, evenly spaced answers, including the first and the last one,
+                       are drawn. This keeps the plot fast and the files small for traces with millions of answers
+                       and does not change the shape of the curve. The computed metrics are not affected.
     :return: Figure with the plot of the answer traces of each approach when evaluating the input test.
              If *ax* is given, this is the figure that contains *ax*.
-    :raises ValueError: If *test* does not exist. The message lists the available tests.
+    :raises ValueError: If *test* does not exist (the message lists the available tests)
+                        or if *max_points* is smaller than 2.
 
     **Examples**
 
@@ -562,6 +589,9 @@ def plot_answer_trace(traces: np.ndarray, test: str, colors: ColorSpec = DEFAULT
         fig.savefig("answer_trace_Q9.png")
         diefpy.plot_answer_trace(traces, "Q9.sparql", ["#DDAA33","#BB5566","#004488"])
     """
+    if max_points is not None and not max_points >= 2:
+        raise ValueError(f"max_points must be at least 2, but is {max_points}.")
+
     # Obtain test and approaches to compare.
     results = _require_test(traces, test)
     approaches = np.unique(traces['approach'])
@@ -574,8 +604,9 @@ def plot_answer_trace(traces: np.ndarray, test: str, colors: ColorSpec = DEFAULT
         subtrace = results[results['approach'] == a]
         if subtrace.size == 0:
             continue
-        ax.plot(subtrace['time'], subtrace['answer'], color=color_map[a], label=a,
-                marker='o', markeredgewidth=0.0, linestyle='None')
+        drawn = subtrace[_downsample(subtrace.size, max_points)]
+        ax.plot(drawn['time'], drawn['answer'], color=color_map[a], label=a,
+                marker='o', markeredgewidth=0.0, linestyle='None', rasterized=drawn.size > RASTERIZE_ABOVE)
 
     ax.set_xlabel('Time')
     ax.set_ylabel('# Answers Produced')
@@ -588,7 +619,8 @@ def plot_answer_trace(traces: np.ndarray, test: str, colors: ColorSpec = DEFAULT
 
 
 @_renamed_parameters(inputtrace='traces')
-def plot_all_answer_traces(traces: np.ndarray, colors: ColorSpec = DEFAULT_COLORS) -> list[Figure]:
+def plot_all_answer_traces(traces: np.ndarray, colors: ColorSpec = DEFAULT_COLORS,
+                           max_points: int | None = None) -> list[Figure]:
     """
     Plots the answer traces of all tests; one plot per test.
 
@@ -599,7 +631,10 @@ def plot_all_answer_traces(traces: np.ndarray, colors: ColorSpec = DEFAULT_COLOR
     :param traces: Structured array with the answer trace. Fields of the array: test, approach, answer, time.
     :param colors: List of colors to use for the different approaches or the name of a palette of :data:`PALETTES`,
         e.g., ``"okabe_ito"``.
+    :param max_points: Maximum number of answers to draw per approach and test, see :func:`plot_answer_trace`.
+                       By default (None), all answers are drawn.
     :return: List of figures (one per test) with the plots of the answer traces of each approach.
+    :raises ValueError: If *max_points* is smaller than 2.
 
     **Examples**
 
@@ -612,6 +647,9 @@ def plot_all_answer_traces(traces: np.ndarray, colors: ColorSpec = DEFAULT_COLOR
         for i, fig in enumerate(diefpy.plot_all_answer_traces(traces)):
             fig.savefig(f"answer_trace_{i}.png")
     """
+    if max_points is not None and not max_points >= 2:
+        raise ValueError(f"max_points must be at least 2, but is {max_points}.")
+
     # Obtain tests.
     tests = np.unique(traces['test'])
 
@@ -619,7 +657,7 @@ def plot_all_answer_traces(traces: np.ndarray, colors: ColorSpec = DEFAULT_COLOR
 
     # Plot the answer traces for each test.
     for t in tests:
-        plots.append(plot_answer_trace(traces, t, colors))
+        plots.append(plot_answer_trace(traces, t, colors, max_points=max_points))
 
     return plots
 

@@ -877,7 +877,7 @@ def test_old_and_new_name_of_a_parameter_cannot_be_combined(name, plot_data):
 def test_public_functions_use_the_same_name_for_the_same_data():
     old_names = {old for renamed in RENAMED_PARAMETERS.values() for old in renamed}
     allowed = {'traces', 'test', 'metrics', 'extended_metrics', 'continuous_efficiency', 'colors', 't', 'k', 'kp',
-               'continue_to_end', 'log_scale', 'filename', 'ax', 'fig', 'num_spokes'}
+               'continue_to_end', 'log_scale', 'filename', 'ax', 'fig', 'num_spokes', 'max_points'}
     functions = [function for name, function in inspect.getmembers(diefpy, inspect.isfunction)
                  if not name.startswith('_') and function.__module__ == diefpy.__name__]
     assert len(functions) == 15
@@ -1214,3 +1214,71 @@ def test_continuous_efficiency_with_diefk_is_the_same_as_the_one_of_each_test_al
 def test_continuous_efficiency_with_diefk_of_an_empty_trace_is_empty():
     empty = np.empty(0, dtype=[('test', 'U2'), ('approach', 'U2'), ('answer', 'i8'), ('time', 'f8')])
     assert len(diefpy.continuous_efficiency_with_diefk(empty)) == 0
+
+
+# --- plotting traces with many answers ---
+
+def _long_traces(n=30_000):
+    rng = np.random.default_rng(0)
+    traces = np.empty(2 * n, dtype=[('test', 'U2'), ('approach', 'U2'), ('answer', 'i8'), ('time', 'f8')])
+    traces['test'] = 'Q1'
+    traces['approach'] = np.repeat(['A', 'B'], n)
+    traces['answer'] = np.tile(np.arange(1, n + 1), 2)
+    traces['time'] = np.concatenate([np.sort(rng.random(n)) for _ in range(2)])
+    return traces
+
+
+def test_plot_answer_trace_draws_all_answers_by_default():
+    traces = _long_traces(1000)
+    fig = diefpy.plot_answer_trace(traces, 'Q1')
+    assert [len(line.get_xdata()) for line in fig.axes[0].lines] == [1000, 1000]
+
+
+def test_plot_answer_trace_draws_at_most_max_points_answers_including_the_first_and_the_last():
+    traces = _long_traces(30_000)
+    fig = diefpy.plot_answer_trace(traces, 'Q1', max_points=500)
+    for line, approach in zip(fig.axes[0].lines, ['A', 'B']):
+        answers, times = line.get_ydata(), line.get_xdata()
+        everything = traces[traces['approach'] == approach]
+        assert 400 < len(answers) <= 500
+        assert (answers[0], times[0]) == (everything['answer'][0], everything['time'][0])
+        assert (answers[-1], times[-1]) == (everything['answer'][-1], everything['time'][-1])
+        assert (np.diff(answers) > 0).all()  # evenly spaced, in the order of the trace
+        assert np.diff(answers).max() - np.diff(answers).min() <= 1
+
+
+def test_plot_answer_trace_keeps_all_answers_of_approaches_with_not_more_than_max_points():
+    traces = _long_traces(300)
+    fig = diefpy.plot_answer_trace(traces, 'Q1', max_points=300)
+    assert [len(line.get_xdata()) for line in fig.axes[0].lines] == [300, 300]
+
+
+def test_downsampling_does_not_change_the_metrics():
+    traces = _long_traces(2000)
+    before = diefpy.dieft(traces, 'Q1')
+    diefpy.plot_answer_trace(traces, 'Q1', max_points=10)
+    assert _same(before, diefpy.dieft(traces, 'Q1'))
+
+
+@pytest.mark.parametrize('max_points', [1, 0, -5])
+def test_plot_functions_raise_value_error_for_max_points_below_two(max_points):
+    traces = _long_traces(10)
+    with pytest.raises(ValueError, match='max_points must be at least 2'):
+        diefpy.plot_answer_trace(traces, 'Q1', max_points=max_points)
+    with pytest.raises(ValueError, match='max_points must be at least 2'):
+        diefpy.plot_all_answer_traces(traces, max_points=max_points)
+
+
+def test_plot_all_answer_traces_passes_max_points_on():
+    figures = diefpy.plot_all_answer_traces(_long_traces(1000), max_points=100)
+    assert len(figures) == 1
+    assert all(len(line.get_xdata()) <= 100 for line in figures[0].axes[0].lines)
+
+
+def test_markers_of_many_answers_are_rasterized_and_of_few_answers_are_not():
+    many = diefpy.plot_answer_trace(_long_traces(diefpy.RASTERIZE_ABOVE + 1), 'Q1')
+    few = diefpy.plot_answer_trace(_long_traces(100), 'Q1')
+    assert all(line.get_rasterized() for line in many.axes[0].lines)
+    assert not any(line.get_rasterized() for line in few.axes[0].lines)
+    capped = diefpy.plot_answer_trace(_long_traces(diefpy.RASTERIZE_ABOVE + 1), 'Q1', max_points=1000)
+    assert not any(line.get_rasterized() for line in capped.axes[0].lines)
