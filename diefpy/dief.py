@@ -755,6 +755,15 @@ def load_trace(filename: str) -> np.ndarray:
     * *answer*: the number of the answer produced
     * *time*: time elapsed from the start of the execution until the generation of the answer
 
+    The columns are identified by the names in the header. Their order in the file does not matter and
+    additional columns are ignored. Each text column is stored with the smallest string width that fits.
+
+    .. note::
+       The file is parsed with :func:`numpy.loadtxt`, which is fast and needs little memory also for answer traces with
+       millions of rows. If a value does not have the expected type, e.g., if the column *answer* contains decimal
+       numbers, the file is read with the slower :func:`numpy.genfromtxt`, which infers the type of each column.
+       Pass a path or URL; the data is not read into a Python list first.
+
     :param filename: Path to the CSV file that contains the answer traces.
                      Attributes of the file specified in the header: test, approach, answer, time.
     :return: Structured array with the answer trace. Fields of the array: test, approach, answer, time.
@@ -783,6 +792,10 @@ def load_metrics(filename: str) -> np.ndarray:
     * *tfft*: time elapsed until the first answer was generated
     * *totaltime*: time elapsed until the last answer was generated
     * *comp*: number of answers produced
+
+    The columns are identified by the names in the header. Their order in the file does not matter and
+    additional columns are ignored. As in :func:`load_trace`, the file is parsed with :func:`numpy.loadtxt`
+    and only if a value does not have the expected type, with the slower :func:`numpy.genfromtxt`.
 
     :param filename: Path to the CSV file that contains the other metrics.
                      Attributes of the file specified in the header: test, approach, tfft, totaltime, comp.

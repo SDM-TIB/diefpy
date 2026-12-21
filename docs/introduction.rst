@@ -49,3 +49,17 @@ or downloading it from PyPI:
 .. code::
 
    python -m pip install diefpy
+
+
+Working with Large Traces
+=========================
+
+Answer traces can contain millions of rows. The following hints help to keep the run time and the memory usage low:
+
+* :func:`~diefpy.dief.load_trace` and :func:`~diefpy.dief.load_metrics` parse the CSV files with
+  :func:`numpy.loadtxt` and read only the columns that are needed. Text columns are stored with the smallest string
+  width that fits. Loading 900,000 rows takes about half a second and needs about a quarter of the memory
+  that the previous implementation based on :func:`numpy.genfromtxt` needed (measured on a synthetic trace).
+* Files that do not have the documented types, e.g., an *answer* column with decimal numbers, are still accepted.
+  They are read with the slower :func:`numpy.genfromtxt`, which infers the type of each column.
+  Write integers for the columns *answer* and *comp* to benefit from the fast path.
