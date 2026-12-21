@@ -75,3 +75,9 @@ Answer traces can contain millions of rows. The following hints help to keep the
   21 s before and 0.35 s now). They need about 70 bytes of memory per row of the answer trace while they run.
   If the memory is the limit, call them for batches of tests and concatenate the results, e.g., with
   ``traces[np.isin(traces['test'], batch)]`` (and the same selection of *metrics* for the first function).
+* :func:`~diefpy.dief.plot_answer_trace` and :func:`~diefpy.dief.plot_all_answer_traces` draw one marker per answer.
+  For traces with millions of answers, pass ``max_points`` to draw only evenly spaced answers (the first and the last
+  one are always drawn), e.g., ``diefpy.plot_answer_trace(traces, "Q9.sparql", max_points=2000)``. The metrics are
+  not affected. Independent of ``max_points``, the markers of an approach with more than
+  :data:`~diefpy.dief.RASTERIZE_ABOVE` answers are drawn as a raster graphic, which keeps PDF and SVG files small
+  (100,000 answers per approach: 1.1 MB instead of 0.02 MB as PDF, 18 MB instead of 0.03 MB as SVG).
