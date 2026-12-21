@@ -900,6 +900,12 @@ def performance_of_approaches_with_dieft(traces: np.ndarray, metrics: np.ndarray
     "Experiment 1" compares the performance of testing approaches when using metrics defined in the
     literature (*total execution time*, *time for the first tuple*, *throughput*, and *completeness*) and the metric **dief@t**.
 
+    The metrics are computed for the tests and approaches of *metrics*. The dief@t values of all of these tests are
+    computed at once, which is fast also for answer traces with many tests. Each test of *metrics* has to exist in the
+    answer traces. Tests of the answer traces that are not part of *metrics* are ignored. A pair of test and
+    approach is skipped if it has no answers in the answer traces or no entry in *metrics*. If *metrics* contains
+    several entries for a pair, the first one is used.
+
     :param traces: Structured array with the answer trace. Fields of the array: test, approach, answer, time.
     :param metrics: Structured array with the result of the other metrics.
                     The structure is as follows: test, approach, tfft, totaltime, comp.
@@ -1208,6 +1214,9 @@ def continuous_efficiency_with_diefk(traces: np.ndarray) -> np.ndarray:
     (see :cite:p:`dief`).
     "Experiment 2" measures the continuous efficiency of approaches when producing
     the first 25%, 50%, 75%, and 100% of the answers.
+
+    The tests and approaches are determined once and dief@k is computed for all of them at once.
+    The result is empty for an empty answer trace.
 
     :param traces: Structured array with the answer trace. Fields of the array: test, approach, answer, time.
     :return: Structured array with all the metrics. The structure is: test, approach, diefk25, diefk50, diefk75, diefk100.

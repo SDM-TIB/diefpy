@@ -68,3 +68,10 @@ Answer traces can contain millions of rows. The following hints help to keep the
   Their run time therefore hardly depends on the number of approaches that are compared. If the rows of the answer
   trace are sorted by test and approach, as in a file that was written one test and approach after the other,
   the rows are not copied for sorting.
+* :func:`~diefpy.dief.performance_of_approaches_with_dieft` and
+  :func:`~diefpy.dief.continuous_efficiency_with_diefk` process all tests at once instead of calling
+  :func:`~diefpy.dief.dieft`, :func:`~diefpy.dief.diefk`, or :func:`~diefpy.dief.diefk2` for each test.
+  Their run time grows with the number of rows, not with the number of tests (for 900,000 rows in 3,000 tests,
+  21 s before and 0.35 s now). They need about 70 bytes of memory per row of the answer trace while they run.
+  If the memory is the limit, call them for batches of tests and concatenate the results, e.g., with
+  ``traces[np.isin(traces['test'], batch)]`` (and the same selection of *metrics* for the first function).
